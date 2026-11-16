@@ -2,7 +2,7 @@ Staged-pipeline smoke plots
 ---------------------------
 
 `plot_staged_smoke.py` reads the ordinary science products written under
-`<staged_workdir>/final/`.  It intentionally reads matching `rho.xg` and
+`<staged_workdir>/final/`.  It reads matching `rho.xg` and
 `radius.xg` snapshots, so density and radius are never taken from different
 times.  It also inspects the generated shell-attachment profiles directly.
 

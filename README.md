@@ -113,8 +113,8 @@ The SNEC/SuperSNEC-derived code and original additions retain the inherited
 retain their own conditions. HESMA data require archive acknowledgement and
 model-specific citations. For the N1–N1600C suite, cite Seitenzahl et al. (2013)
 for hydrodynamic/nucleosynthesis inputs and Sim et al. (2013) for the companion
-synthetic light curves and spectra. Their full references and the archive paper
-are in `THIRD_PARTY.md` and `CITATION.cff`. Include the acknowledgement:
+synthetic light curves and spectra. Full references and the archive paper
+are in `THIRD_PARTY.md` and `CITATION.cff`.
 
 > This work made use of the Heidelberg Supernova Model Archive (HESMA), https://hesma.h-its.org.
 
