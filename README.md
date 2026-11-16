@@ -2,6 +2,8 @@
 
 # STRATA-NOVA
 
+[Download v1.0.0](https://github.com/Alexandru-Tudorache/STRATA-NOVA/releases/download/v1.0.0/STRATA-NOVA-v1.0.0-minimal.zip) · [Guide](guides+papers/STRATA_NOVA_GUIDE.pdf) · [Citation](CITATION.cff) · [Notice](NOTICE.md) · [Third-party credits](THIRD_PARTY.md) · [Licence](LICENSE)
+
 STRATA-NOVA models Type Ia supernova ejecta interacting with circumstellar
 material (CSM), using one-dimensional grey radiation hydrodynamics.
 It is derived from [SuperSNEC](https://github.com/cfremling/SuperSNEC) and
@@ -103,6 +105,9 @@ testing and documentation. Alexandru Tudorache is the project author and maintai
 
 ## Attribution and distribution
 
+<details>
+<summary>Licence, upstream credits and data acknowledgements</summary>
+
 STRATA-NOVA additions are maintained by Alexandru Tudorache. Cite the software
 version, Fremling & Hinds (2026) for SuperSNEC, and Morozova et al. (2015) for SNEC.
 The [citation metadata](CITATION.cff), [modification notice](NOTICE.md) and
@@ -130,3 +135,5 @@ the VizieR service acknowledgement recorded in `Analysis/DATA/README.md`.
 The software licence and the original sources' data terms remain distinct.
 Bundling these comparison inputs does not make their original simulations or
 measurements STRATA-NOVA work. Attribution and source links accompany them.
+
+</details>
