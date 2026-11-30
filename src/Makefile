@@ -57,19 +57,19 @@ snec: ../snec
 check-numerics: blmod.o conservation.o arrays.o simple_saha.o saha_tables.o
 	@set -e; check_bin=$$(mktemp /tmp/strata-numerics.XXXXXX); \
 	trap 'rm -f "$$check_bin"' EXIT; \
-	$(F90) $(F90FLAGS) -I. ../checks/numerics.F90 blmod.o conservation.o arrays.o simple_saha.o saha_tables.o -o "$$check_bin"; \
+	$(F90) $(F90FLAGS) -I. checks/numerics.F90 blmod.o conservation.o arrays.o simple_saha.o saha_tables.o -o "$$check_bin"; \
 	"$$check_bin"
 
 check-viscosity: blmod.o $(OBJECTS)
 	@set -e; check_bin=$$(mktemp /tmp/strata-viscosity.XXXXXX); \
 	trap 'rm -f "$$check_bin"' EXIT; \
-	$(F90) $(F90FLAGS) -I. ../checks/implicit_viscosity.F90 blmod.o $(filter-out snec.o,$(OBJECTS)) $(LIBS) -o "$$check_bin"; \
+	$(F90) $(F90FLAGS) -I. checks/implicit_viscosity.F90 blmod.o $(filter-out snec.o,$(OBJECTS)) $(LIBS) -o "$$check_bin"; \
 	"$$check_bin"
 
 check-opacity: blmod.o $(OBJECTS)
 	@set -e; check_bin=$$(mktemp /tmp/strata-opacity.XXXXXX); \
 	trap 'rm -f "$$check_bin"' EXIT; \
-	$(F90) $(F90FLAGS) -I. ../checks/opacity_edge.F90 blmod.o $(filter-out snec.o,$(OBJECTS)) $(LIBS) -o "$$check_bin"; \
+	$(F90) $(F90FLAGS) -I. checks/opacity_edge.F90 blmod.o $(filter-out snec.o,$(OBJECTS)) $(LIBS) -o "$$check_bin"; \
 	"$$check_bin"
 
 # Rebuild when the selected compiler or flags change, including after debug builds.
