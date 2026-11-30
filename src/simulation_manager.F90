@@ -81,8 +81,8 @@ contains
   ! export the final live state for the next encounter
   subroutine simulation_manager_write_child_handoff()
     use blmod, only: mass, r, temp, rho, vel, comp, comp_details, ncomps, ye, &
-         lum_public, time
-    use parameters, only: imax
+         lum_public, time, do_bomb, do_piston
+    use parameters, only: imax, bomb_tend, piston_tend
 
     character(len=path_len) :: profile_path, comp_path, meta_path, handoff_dir
     integer :: stat, i, j, up, uc, um
@@ -97,6 +97,9 @@ contains
     if (stat.ne.0 .or. len_trim(comp_path).eq.0) return
     call get_environment_variable('STRATA_HANDOFF_META', meta_path, status=stat)
     if (stat.ne.0 .or. len_trim(meta_path).eq.0) return
+
+    if (do_bomb.and.time.lt.bomb_tend) error stop 'Staged handoff before thermal bomb completion'
+    if (do_piston.and.time.lt.piston_tend) error stop 'Staged handoff before piston completion'
 
     call parent_directory(profile_path,handoff_dir)
     call mkdir_p(trim(handoff_dir))
@@ -260,7 +263,9 @@ contains
          inherited_imax,inherited_ni_quad,staged_observer_nmu, &
          inherited_output_mode)
 
-    call infer_homologous_age(trim(base_profile), initial_age_s)
+    call manager_get_double(parameter_path,'initial_model_age_s',initial_age_s,0.0d0)
+    if (initial_age_s.lt.0.0d0) error stop 'Initial model age must be nonnegative'
+    if (initial_age_s.eq.0.0d0) call infer_homologous_age(trim(base_profile),initial_age_s)
     final_s = staged_final_day*day_seconds
     call read_profile_surface(trim(base_profile),initial_radius,initial_velocity)
     if (shell_inner_radii(1).le.initial_radius) then
@@ -489,7 +494,7 @@ contains
 
     character(len=64) :: keys(max_overrides)
     character(len=path_len) :: vals(max_overrides)
-    integer :: n
+    integer :: n,u,nz
 
     call mkdir_p(trim(stage_outdir))
 
@@ -498,13 +503,20 @@ contains
     call add_override(keys,vals,n,'outdir',quoted(trim(stage_outdir)))
     call add_override(keys,vals,n,'profile_name',quoted(trim(profile_path)))
     call add_override(keys,vals,n,'comp_profile_name',quoted(trim(comp_path)))
-    call add_override(keys,vals,n,'imax',int_string(staged_imax))
+    nz=staged_imax
+    if (restart_from_handoff) then
+       open(newunit=u,file=trim(profile_path),status='old',action='read')
+       read(u,*) nz
+       close(u)
+       if (with_shell) nz=nz+extension_zones
+    endif
+    call add_override(keys,vals,n,'imax',int_string(nz))
     call add_override(keys,vals,n,'Ni_quad_npoints',int_string(ni_quad))
     call add_override(keys,vals,n,'initial_model_age_s',real_string(abs_start_s))
     call add_override(keys,vals,n,'tend',real_string(abs_end_s-abs_start_s))
     call add_override(keys,vals,n,'dtmax',real_string(dtmax_s))
     call add_override(keys,vals,n,'output_mode',int_string(staged_output_mode))
-    if (restart_from_handoff .and. .not.with_shell) then
+    if (restart_from_handoff) then
        call add_override(keys,vals,n,'restart_state_file',quoted(trim(profile_path)//'.state'))
     else
        call add_override(keys,vals,n,'restart_state_file',quoted(''))

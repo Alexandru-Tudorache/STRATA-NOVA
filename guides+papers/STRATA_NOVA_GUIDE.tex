@@ -49,13 +49,13 @@ For the enclosed mass coordinate $m$, the geometrical relation is
  v=\left.\frac{\partial r}{\partial t}\right|_m .
  \label{eq:mass}
 \end{equation}
-Here $r$ is radius, $\rho$ is density, $v$ is radial velocity and $t$ is time. Away from the numerical shock viscosity, the continuum momentum and specific-energy equations take the form
+Here $r$ is radius, $\rho$ is density, $v$ is radial velocity and $t$ is time. In the optically thick diffusion limit, away from numerical shock viscosity, the continuum momentum and specific-energy equations take the form
 \begin{equation}
  \frac{Dv}{Dt}=-4\pi r^2\frac{\partial P}{\partial m}-\frac{Gm}{r^2},\qquad
  \frac{De}{Dt}=-P\frac{D(1/\rho)}{Dt}-\frac{\partial L}{\partial m}+\dot e_{\rm dep} .
  \label{eq:hydro}
 \end{equation}
-$P$ and $e$ include the equilibrium gas and radiation contributions, $G$ is the gravitational constant and $\dot e_{\rm dep}$ is deposited radioactive power per unit mass. These expressions describe the underlying framework; the discrete solver also includes compressive artificial viscosity and its heating. Generated Badenes and uniform CSM have additional linear compressive viscosity for resolving the interface.
+$P$ and $e$ include the equilibrium gas and radiation contributions, $G$ is the gravitational constant and $\dot e_{\rm dep}$ is deposited radioactive power per unit mass. Outside this limit, the code uses limited radiation force and work, radiation advection \cite{krumholz2007} and compressive artificial-viscosity heating. Uniform shells and both mass-loss prescriptions also use a linear compressive term. The radiation-hydrodynamic update treats viscosity implicitly with a lagged compressive coefficient, retaining the same impulse in the thermal work.
 
 The grey radiative luminosity is calculated through flux-limited diffusion,
 \begin{equation}
@@ -66,7 +66,7 @@ The grey radiative luminosity is calculated through flux-limited diffusion,
 \end{equation}
 $a$ is the radiation constant, $c$ the speed of light, $T$ temperature and $\kappa$ opacity per unit mass. This is the SNEC convention \cite{snecmanual}, based on flux-limited diffusion \cite{levermore1981}: $\lambda_{\rm S}\rightarrow1$ in the diffusion limit, since the factor $1/3$ is written separately. The code evaluates interface gradients and a temperature-weighted inverse opacity discretely in \code{src/luminosity.F90}.
 
-The examples use \code{eoskey=2}, Saha ionisation and the inherited composition-dependent opacity tables. The Timmes/Saha components and OPAL tables retain their original credits \cite{timmes1999,timmes2000,opal1996}. A configured opacity floor bounds the transport opacity from below; the photospheric optical depth uses the pre-floor opacity. Opacity evaluation imposes a $10^{2.7}$ K input-temperature floor; unavailable tabular values use the existing radial fallback. These are part of the grey approximation, and should be retained when reporting the calculation. Frequency-dependent line transfer and angular structure require a different transport description.
+The examples use \code{eoskey=2} and the inherited composition-dependent opacity tables. With \code{saha_ncomps=1}, Saha ionisation is applied to the selected species; the remaining species retain the fully ionised approximation. The Timmes/Saha components and OPAL tables retain their original credits \cite{timmes1999,timmes2000,opal1996}. A configured opacity floor bounds the transport opacity from below; the photospheric optical depth uses the pre-floor opacity. Opacity evaluation imposes a $10^{2.7}$ K input-temperature floor. Below the lowest tabulated $\log R$, each local composition is held at the table edge; its actual $\log R$ is retained in the diagnostics. Other unavailable tabular values retain the inherited radial fallback. The edge value is a boundary approximation, not additional opacity coverage. These are part of the grey approximation, and should be retained when reporting the calculation. Frequency-dependent line transfer and angular structure require a different transport description.
 
 \section{Installation, ejecta inputs and the runner}
 The solver requires GNU Fortran with OpenMP, GNU Make, LAPACK/BLAS, Bash 4 or later and standard Unix utilities. Python 3.10 or later, NumPy and Matplotlib are needed for independent plotting. The distributed DDT inputs are subject to their original data conditions, and should be obtained and acknowledged through the appropriate archive. The examples below use authorised paired profiles. From the repository root, build and run a one-day N20 installation check with:
@@ -77,7 +77,7 @@ make -j2
   --set simulation_mode=single --set csm=none \
   --set imax=400 --set tend=86400
 \end{lstlisting}
-The installation check is intentionally separate from the 16-day guide figures. The root \code{parameters} file is a separate N1600C research configuration. The runner checks the build before execution, and changes to the compiler or build flags are detected. Use \code{make portable} to avoid machine-specific architecture flags, or \code{make debug} for bounds and runtime checks. Production flags retain \code{-fprotect-parens} and do not use \code{-ffast-math}.
+The installation check is intentionally separate from the 16-day guide figures. The root \code{parameters} file is a separate N100 configuration. The runner checks the build before execution, and changes to the compiler or build flags are detected. Use \code{make portable} to avoid machine-specific architecture flags, or \code{make debug} for bounds and runtime checks. Production flags retain \code{-fprotect-parens} and do not use \code{-ffast-math}.
 
 The paired inputs are \code{profile_name} and \code{comp_profile_name}. The bundled delayed-detonation names can be selected together:
 \begin{lstlisting}
@@ -93,10 +93,10 @@ The imported DDT profiles are radial representations of explosion models distrib
 
 For interactive use, run \code{./run_campaign.sh}, enter one \code{parameter=value} change per prompt and finish with a blank line. Enter \code{?} to view the starting file. For a recorded run, use repeated \code{--set} arguments or a case file. The runner accepts unquoted strings and comma-separated arrays. Relative input paths are resolved from the repository root. A direct solver launch instead reads \code{parameters}, unless \code{SNEC_PARAMETER_FILE} names another file; its selected output directory must exist beforehand.
 
-The examples use 1000 zones, 320 CSM extension points, 50 requested blend points (one for the continuous-envelope variants), a 100 s maximum timestep, 20 deposition points and 32 observer points. Nickel-only mixing uses a $0.15\,\Msun$ boxcar for four passes, with general abundance smoothing disabled. Both opacity-floor settings are $10^{-4}$ cm$^2$ g$^{-1}$. Science profiles are requested every 1000 s; scalar output uses 100 s in the initial/fast phases and 500 s in the middle phase. Actual saved times and stage-end samples should be read from the files.
+The base \code{example/parameters.guide} defaults to 1000 ejecta zones; the figures use 256 with 320 appended CSM cells, a 100 s maximum timestep, 20 deposition points and 32 observer angles. The legacy \code{csm_blend_zones=50} input remains accepted; the live grid evolves the contact without a prescribed blend. Nickel-only mixing uses a $0.20\,\Msun$ boxcar for four passes, with general abundance smoothing disabled. Both opacity-floor settings are $10^{-4}$ cm$^2$ g$^{-1}$. Science profiles are requested every 100 s initially and every 1000 s in the middle/fast phases; scalar output uses 100 s initially and 5000 s in the middle/fast phases. Actual saved times and stage-end samples should be read from the files.
 
 \section{Choosing a circumstellar prescription}
-\code{simulation_mode=single} evolves one initial configuration. Set \code{csm=none} for bare ejecta, or \code{csm=active} to append CSM. Four supported mass schemes determine how the surrounding density is normalised. The formulae below describe their analytic branches; the generated profile also contains the resolved transition to the live ejecta, and its integrated mass is recorded in the boundary diagnostics.
+\code{simulation_mode=single} evolves one initial configuration. Set \code{csm=none} for bare ejecta, or \code{csm=active} to append CSM. Four supported mass schemes determine how the surrounding density is normalised. The formulae below set their analytic profiles; live hydrodynamics evolves the physical contact jumps, and boundary diagnostics record the integrated CSM mass.
 
 \subsection{Direct-mass envelopes and uniform shells}
 For \code{mass_scheme=continuous_mass}, the extended CSM follows the fixed Piro-type $r^{-3}$ density law. If $R_{\rm in}$ and $R_{\rm out}$ bound the material, its ideal normalisation is
@@ -104,14 +104,14 @@ For \code{mass_scheme=continuous_mass}, the extended CSM follows the fixed Piro-
  \rho(r)=\frac{A_3}{r^3},\qquad A_3=\frac{M_{\rm CSM}}{4\pi\ln(R_{\rm out}/R_{\rm in})} .
  \label{eq:direct}
 \end{equation}
-The interface transition is constructed in logarithmic density and the final shell mass is conserved numerically. This law represents extended post-merger material as motivated by Piro \& Morozova \cite{piro2016}, but does not reproduce their entire explosion model.
+Each appended cell receives the exact logarithmic shell mass from this law divided by its finite spherical volume. The density is not bridged to the ejecta surface, so the requested mass normalises the entire envelope. This law represents extended post-merger material as motivated by Piro \& Morozova \cite{piro2016}, but does not reproduce their entire explosion model.
 
 For \code{mass_scheme=constant_density}, the corresponding ideal shell density is
 \begin{equation}
  \rho_0=\frac{3M_{\rm CSM}}{4\pi(R_{\rm out}^3-R_{\rm in}^3)} .
  \label{eq:uniform}
 \end{equation}
-Specify \code{csm_mass_msun} and \code{csm_outer_radius_cm} for a single direct-mass calculation. Continuous-mass envelopes inherit the ejecta-surface velocity; the wind-speed control applies to Badenes and uniform CSM, with their respective interface treatments. A uniform input shell is a statement about the initial attached profile: shock compression subsequently changes its density and width.
+Specify \code{csm_mass_msun} and \code{csm_outer_radius_cm} for a single direct-mass calculation. Continuous-mass envelopes inherit the ejecta-surface velocity. Uniform shells and both wind schemes initialise the bulk CSM at the requested wind velocity. At the contact, a mass-weighted velocity merge converts the lost relative kinetic energy into heat in the adjoining cells; hydrodynamics then evolves the velocity jump. A uniform input shell is a statement about the initial attached profile: shock compression subsequently changes its density and width.
 
 \subsection{Steady and non-constant mass-loss winds}
 The \code{constant_mass_loss} scheme follows the steady Moriya-type $r^{-2}$ wind \cite{moriya2023},
@@ -139,14 +139,14 @@ Here $\Delta R_j$ is \code{staged_shell_widths_cm}. Each next inner shell radius
 For example, the following runner overrides select three physically separated uniform shells:
 \begin{lstlisting}
 --set simulation_mode=staged_pipeline --set csm=active \
---set mass_scheme=constant_density \\
---set staged_n_shells=3 \\
---set staged_shell_inner_radii_cm=6d14,1.5d15,2.4d15 \\
---set staged_shell_widths_cm=7d14,7d14,7d14 \\
---set staged_shell_masses_msun=5d-6,5d-6,5d-6 \\
+--set mass_scheme=constant_density \
+--set staged_n_shells=3 \
+--set staged_shell_inner_radii_cm=6d14,1.5d15,2.4d15 \
+--set staged_shell_widths_cm=7d14,7d14,7d14 \
+--set staged_shell_masses_msun=5d-6,5d-6,5d-6 \
 --set staged_final_day=16 --set csm_temperature_k=-1
 \end{lstlisting}
-These arguments follow \code{./run_campaign.sh --model n100 --name three_shells}. Wind schemes derive their added masses from the rate and radial extent. A non-positive staged CSM temperature requests the equilibrium attachment temperature; a positive value fixes it. Single active-CSM runs require a positive temperature.
+These arguments follow \code{./run_campaign.sh --model n100 --name three_shells}. Wind schemes derive their added masses from the rate and radial extent. A non-positive staged temperature uses the incoming-luminosity estimate $T=\max[1000\,{\rm K},(L/4\pi\sigma R^2)^{1/4}]$. A positive value initialises every appended cell before the conservative contact heating. Single active-CSM runs require a positive temperature.
 
 The default \code{solar} CSM preset has mass fractions H 0.73, He 0.25, C 0.004, O 0.01, Ne 0.004 and Fe 0.002, mapped onto the supported isotope basis. \code{wd_surface_mean} provides an alternative based on the ejecta surface composition. The width, composition, wind speed, temperature treatment and interface resolution should be included in any comparison, since a change of density prescription alone does not define the whole environment.
 
@@ -163,7 +163,7 @@ Existing selected case directories are reused with a ``Current folder is being o
 \section{Luminosity, observer time and saved products}
 The public light-curve product is \code{lum_observed.dat}: time in seconds followed by the selected all-frequency grey luminosity in erg s$^{-1}$. ``Bolometric'' here refers to the frequency-integrated grey estimate, rather than a resolved spectrum. No integration of the optical bands is used to define it.
 
-The public luminosity is evaluated in \code{src/analysis.F90} from the non-negative outward FLD flux at the outer grid boundary. Every CSM prescription and the bare-ejecta control use this same estimate, without a prescription-dependent maximum or channel handover. Radioactive deposition is already included in the evolved energy equation, so it is not added again to the boundary flux. The inherited photospheric estimate is retained only for the existing warning about exterior radioactive deposition. These output changes leave the hydrodynamics, opacity treatment and shell initialization unchanged. Broadband magnitudes use the boundary luminosity with the existing photospheric radius and bolometric corrections.
+The public luminosity is evaluated in \code{src/analysis.F90} from the non-negative outward FLD flux at the outer grid boundary. Every CSM prescription and the bare-ejecta control use this same estimate, without a prescription-dependent maximum or channel handover. Radioactive deposition is already included in the evolved energy equation, so it is not added again to the boundary flux. The inherited photospheric estimate is retained only for the existing warning about exterior radioactive deposition. Broadband magnitudes use the boundary luminosity with the existing photospheric radius and bolometric corrections.
 
 For staged runs, \code{staged_equal_arrival_time=1} applies the visible-hemisphere projection after the segments have been joined. If $L_{\rm sel}$ is the selected emission-frame luminosity, the implemented approximation is
 \begin{equation}
@@ -191,24 +191,24 @@ Product & Interpretation\\\midrule
 \section{Fixed CSM: the seven DDT models}
 The first set of calculations uses N1, N3, N5, N20, N40, N100 and N200. Their labels refer to the delayed-detonation ignition-kernel counts \cite{seitenzahl2013}. The imported radial ejecta, composition and nickel distributions differ together; these experiments do not isolate ignition-kernel count from the remaining explosion properties.
 
-The calculations use \code{simulation_mode=staged_pipeline}, \code{staged_n_shells=1}, \code{mass_scheme=constant_density} and \code{staged_shell_masses_msun=5.0d-6}. The finite shell starts at the physical radius \code{staged_shell_inner_radii_cm=6.0d14} and has width \code{staged_shell_widths_cm=1.5d14}. These are the same mass, wind speed and nominal outer extent used for the preceding direct-attachment guide experiment, but the shell is now introduced only once the live ejecta reaches its prescribed inner radius. This changes the interaction age and initial thermodynamic state. The attachment is not scheduled at a selected day.
+The calculations use \code{simulation_mode=staged_pipeline}, \code{staged_n_shells=1}, \code{mass_scheme=constant_density} and \code{staged_shell_masses_msun=5.0d-6}. The finite shell starts at the physical radius \code{staged_shell_inner_radii_cm=6.0d14} and has width \code{staged_shell_widths_cm=1.5d14}. The shell is introduced when the live ejecta reach its inner radius; the encounter is not scheduled at a selected day.
 
-All seven calculations use \code{csm_wind_velocity_kms=200}, \code{csm_temperature_k=10000}, 256 ejecta zones, a maximum 100 s hydrodynamic timestep, \code{staged_observer_nmu=32} and \code{staged_equal_arrival_time=1}. Each run evolves to an absolute age of 16 days. The same \code{Ni_by_hand=0}, imported composition and grey transport controls are retained for every model. The green N100 no-CSM control is still an ordinary single-mode run, since there is no circumstellar shell to attach; its observer prescription is therefore not identical to the staged output.
+All seven calculations use \code{csm_wind_velocity_kms=200}, \code{csm_temperature_k=10000}, 256 ejecta zones, a maximum 100 s hydrodynamic timestep, \code{staged_observer_nmu=32} and \code{staged_equal_arrival_time=1}. Each run evolves to an absolute age of 16 days. The same \code{Ni_by_hand=0}, imported composition and grey transport controls are retained for every model. The green N100 control is a single-mode no-CSM run with the same initial age, ending at absolute day 16. Its luminosity and linear passband fluxes receive the same 32-angle observer projection for plotting.
 
 \guidefigure{1}{GUIDE_DDT_LUM.png}{All-frequency grey observer luminosities for the seven single-shell DDT calculations. Teal stars show the supplied HESMA N100 ARTIS UVOIR luminosities \cite{sim2013,hesma2017}; the dashed green curve is the separately evolved no-CSM N100 control. The model output preserves its natural observer age, without shifting or rescaling the interaction features.}
 
-\guidefigure{1}{GUIDE_DDT_PROGENITOR_DENSITY.png}{Density distributions for the seven delayed-detonation ejecta at the first-shell attachment. The first panel shows the radial structure including the finite CSM region; the second resolves the transition between the ejecta and the surrounding shell. Each profile is shown at its own physical encounter age.}
+\guidefigure{1}{GUIDE_DDT_PROGENITOR_DENSITY.png}{Density distributions for the seven delayed-detonation ejecta at the first-shell attachment. The single panel shows the radial structure including the finite CSM region, with dotted lines marking the configured shell boundaries. Each profile is shown at its own physical encounter age.}
 
-The staged encounter produces a feature in the first few days, followed by the radioactive rise. The HESMA ARTIS UVOIR points and the grey all-frequency luminosities also differ in wavelength coverage, and should not be taken as identical bolometric measurements. The shell temperature and the ejecta--CSM velocity discontinuity remain part of the configured initial encounter state.
+The shell calculations should be read alongside the separately evolved no-CSM control to distinguish an early excess from the underlying radioactive rise. The HESMA ARTIS UVOIR points and the grey all-frequency luminosities also differ in wavelength coverage, and should not be taken as identical bolometric measurements. The shell temperature and the ejecta--CSM velocity discontinuity remain part of the configured initial encounter state. The prescribed LTE temperature sets an initial radiation reservoir whose release can contribute alongside shock heating. For this geometry at 10,000 K, $aT^4(4\pi/3)(R_{\rm out}^3-R_{\rm in}^3)\simeq6.5\times10^{46}$ erg is already present in the shell. A light-curve peak alone therefore does not identify shock-powered emission.
 
 \section{Approximate broadband photometry}
 The passbands are calculated using the inherited blackbody and bolometric-correction approximations. For consistency with the reference archive, the figures use uppercase $U$, $B$, $V$ and $R$; these are not Sloan $u$ and $r$. The same colour order, four-panel structure and magnitude limits from the reference calculation are preserved.
 
-The observations of SN~2017cbv provide an external reference for the broadband evolution \cite{wee2018,hosseinzadeh2017}. Time is measured from an estimated first-light epoch of MJD 57821.9, with the small rest-frame redshift correction applied. Apparent magnitudes are converted using a distance modulus of $30.58\pm0.05$ mag \cite{wang2020} and an adopted Galactic colour excess of $E(B-V)=0.15$ mag. Individual photometric uncertainties are plotted, with the distance uncertainty treated as a shared systematic in the magnitude panels. No light-curve shift or scale factor is fitted to improve agreement. Differences in filter transmission and radiation-transport treatment remain relevant when comparing the observed supernova with numerical models.
+The observations of SN~2017cbv provide an external reference for the broadband evolution \cite{wee2018,hosseinzadeh2017}. Time is measured from an estimated first-light epoch of MJD 57821.9, with the small rest-frame redshift correction applied. Apparent magnitudes are converted using a distance modulus of $30.58\pm0.05$ mag \cite{wang2020} and an adopted Galactic colour excess of $E(B-V)=0.15$ mag. Individual photometric uncertainties are plotted, with the distance uncertainty treated as a shared systematic in the magnitude panels. Reference photometry uses sncosmo with Vega zero points and Bessell response proxies. No light-curve shift or scale factor is fitted to improve agreement. Differences in filter transmission and radiation-transport treatment remain relevant when comparing the observed supernova with numerical models.
 
 \guidefigure{1}{GUIDE_DDT_PHOTOMETRY.png}{The $U$, $B$, $V$ and $R$ light curves of seven delayed-detonation models interacting with a single uniform shell. HESMA N100 STELLA reference points are plotted as teal stars \cite{hesma2017,blinnikov2006}. Blue circles and error bars show the measured $B$, $V$ and $R$ photometry of SN~2017cbv \cite{wee2018}; the green dashed curve represents N100 ejecta without CSM. No observed $U$ measurements are included in the adopted dataset.}
 
-All plotted STRATA-NOVA magnitude samples are checked against \code{photometry_valid.dat}, but no valid part of a curve is smoothed. The green control is retained because an isolated ejecta model is required to distinguish the interaction model from the underlying radioactive rise. It is not projected through the staged equal-arrival-time routine, so the two output prescriptions must be accounted for in any subtraction. As with the bolometric reference, differences relative to STELLA should not be attributed uniquely to CSM interaction: its frequency-dependent transport does not share the same approximation as the grey solver \cite{blinnikov2006,snecmanual}.
+All plotted STRATA-NOVA magnitude samples are checked against \code{photometry_valid.dat}, but no valid part of a curve is smoothed. The green control is retained because an isolated ejecta model is required to distinguish the interaction model from the underlying radioactive rise. For the plotted comparison, the same visible-hemisphere delay integral is applied to the control in linear luminosity and passband flux before the conversion back to magnitudes. As with the bolometric reference, differences relative to STELLA should not be attributed uniquely to CSM interaction: its frequency-dependent transport does not share the same approximation as the grey solver \cite{blinnikov2006,snecmanual}.
 
 \section{Colour evolution}
 The $B-V$ colour is calculated from the $B$ and $V$ magnitudes at corresponding simulation times. The seven DDT calculations exhibit distinct colour evolution, reflecting differences in their ejecta structure and radioactive heating as well as their interaction with CSM. They are not variations of a single fixed ejecta model, so a direct fit between ignition-kernel count and peak brightness would not isolate the effect of circumstellar interaction.
@@ -218,19 +218,16 @@ The $B-V$ colour is calculated from the $B$ and $V$ magnitudes at corresponding 
 \section{Fixed N100: the radial extent of circumstellar material}\label{sec:fixed_n100}
 The second set of calculations isolates a single property of the circumstellar environment by retaining the same N100 ejecta and changing the radial width of a uniform-density shell. The material is placed at an inner radius of $1.5\times10^{15}$ cm with a fixed mass of $5\times10^{-6}\,\Msun$, whilst the shell width is varied between $10^{14}$ and $7\times10^{14}$ cm. All calculations use the radius-triggered staged pipeline with one shell, a nominal shell velocity of 200 km s$^{-1}$, 256 ejecta zones and 32 observer angles. The calculated interaction is therefore determined by the expansion of the ejecta rather than a chosen encounter time.
 
-The interaction is most readily identified in the distinct brightening around the sixth to seventh day. The effect is visible in all four passbands, whilst the underlying radioactive rise remains similar between the models. The width of a finite CSM shell is therefore a useful geometric parameter for exploring the duration and appearance of an early excess, provided that the shell mass and ejecta properties are kept fixed. In these experiments, the optical excess is not attributed to a changed radioactive nickel distribution.
+Compare each shell calculation with the matched no-CSM control before assigning a feature to interaction. Changing the shell width at fixed mass also changes its density and volume; the prescribed LTE temperature therefore changes the stored radiation energy. These curves explore the combined response to that geometric input, with the ejecta structure and radioactive nickel distribution held fixed.
 
 \subsection*{Relation to circumstellar-wind and observational studies}
-A uniform shell does not represent a steady stellar wind. In the steady-flow approximation, the radial density instead follows $\rho(r)=\dot M/(4\pi v_{\rm w}r^2)$, depending on the mass-loss rate $\dot M$ and wind velocity $v_{\rm w}$. Moriya et al. \cite{moriya2023} investigate wind rates from approximately $10^{-5}$ to $10^{-3}\,\Msun\,\mathrm{yr}^{-1}$, with substantial early optical excesses at sufficiently high wind density. Extending such a calculation to $10^{-2}\,\Msun\,\mathrm{yr}^{-1}$ would be a separate, more extreme parameter exploration, rather than a reproduction of their published grid. The staged grey calculations should not be assumed to reproduce the spectral evolution calculated with STELLA.
-
-The bolometric and pseudo-bolometric light curves in Moriya et al.'s Figure 2 are theoretical predictions from STELLA, not a table of observational bolometric measurements \cite{moriya2023}. Their observational comparisons elsewhere in the paper employ passband photometry and colour measurements from previously published supernova surveys. Dilday et al. \cite{dilday2012} provide direct observational evidence for CSM around PTF 11kx, including delayed interaction and multi-component absorption, but their preliminary photometry is not presented as a homogeneous, tabulated bolometric time series. Accordingly, no observational bolometric points from those papers are superposed on the present grey luminosity curves without independently verifiable measurements, band coverage and an explosion-time reference. Their results provide physical context for the shell and wind scenarios, rather than a direct measurement set for fitting this sixteen-day example.
-
+A uniform shell differs from the steady $r^{-2}$ winds studied by Moriya et al. \cite{moriya2023}, who explore rates of approximately $10^{-5}$--$10^{-3}\,\Msun\,\mathrm{yr}^{-1}$ with STELLA. Their Figure 2 contains theoretical bolometric and pseudo-bolometric curves; it is not an observational luminosity table. Dilday et al. \cite{dilday2012} provide evidence for delayed, structured CSM interaction in PTF~11kx. These studies motivate the configurations, but do not establish a spectral match to the grey shell calculations. The plotted observations remain the explicitly identified SN~2017cbv passband measurements.
 
 \noindent The broadband response of the models is shown below.
 
 \guidefigure{0.86}{GUIDE_N100_BROAD_CSM_PHOTOMETRY.png}{Approximate $U$, $B$, $V$ and $R$ magnitudes and $B-V$ colours for fixed N100 ejecta interacting with constant-density shells. Each shell has $5\times10^{-6}\,\Msun$ of material, with radial widths of $1.0$, $2.5$, $5.0$ and $7.0\times10^{14}$ cm. HESMA N100 STELLA magnitudes are shown as teal stars \cite{hesma2017,blinnikov2006}; SN~2017cbv measurements in $B$, $V$ and $R$ as blue circles with errors \cite{wee2018}. The dashed green curve shows the no-CSM control.}
 
-\guidefigure{0.90}{GUIDE_N100_CSM_DENSITY_FULL.png}{Full initial density distributions for N100 ejecta surrounded by four circumstellar prescriptions. The left panel shows the complete radial extent of each generated profile; the right panel resolves the surrounding matter in greater detail. Constant-density shells, extended $r^{-3}$ material, steady $r^{-2}$ winds and time-dependent mass-loss winds have different outer density normalisations. The extremely low numerical density floor is omitted from the logarithmic display.}
+\guidefigure{0.90}{GUIDE_N100_CSM_DENSITY_FULL.png}{Initial N100 density profiles at first attachment: inner radius $6\times10^{14}$ cm, width $1.5\times10^{14}$ cm, 10,000 K and 200 km s$^{-1}$. Direct-mass cases use $5\times10^{-6}\,\Msun$; the steady wind uses $5\times10^{-6}\,\Msun\,\mathrm{yr}^{-1}$, whilst Badenes retains its native history. The panels show full profiles and a CSM zoom. The numerical density floor is omitted.}
 
 The choice of density prescription affects how circumstellar matter is distributed before collision. A finite shell and a freely expanding wind cannot be interchanged on the basis of their total mass alone. Here, each profile is shown when the ejecta first reach the surrounding material, before the subsequent collision modifies its structure.
 
@@ -252,7 +249,7 @@ The supplied \code{example/parameters.guide} is the base for the new figures. Fo
   --set csm_temperature_k=10000 \
   --set imax=256 --set dtmax=100
 \end{lstlisting}
-Repeat for N1, N3, N5, N20, N40 and N200 with the same controls. The green control instead uses \code{simulation_mode=single} and \code{csm=none}, with its output directory created by the campaign runner. For the fixed-N100 single-shell density and width comparisons, use the same staged structure, with \code{csm_temperature_k=-1}, changing only the requested shell radius, width or mass scheme. For example, the broad single-shell case at a larger radius uses:
+Repeat for N1, N3, N5, N20, N40 and N200 with the same controls. The green control instead uses \code{simulation_mode=single} and \code{csm=none}, with its output directory created by the campaign runner. The N100 width cases use \code{csm_temperature_k=-1}; the four-prescription density inputs use 10,000 K and the smaller geometry stated in their caption. For example, the broad single-shell case at a larger radius uses:
 \begin{lstlisting}
 ./run_campaign.sh --base example/parameters.guide \
   --model n100 --name n100_one_broad_shell \
@@ -268,6 +265,8 @@ Repeat for N1, N3, N5, N20, N40 and N200 with the same controls. The green contr
   --set csm_temperature_k=-1 --set imax=256
 \end{lstlisting}
 The examples can be extended to different shell masses, widths and radii using the same parameter controls. Recorded encounter ages, input profiles, observer luminosities and the configuration file should accompany any quantitative comparison. The numerical approximation is most reliable when the light-curve features and their measured timescales are checked at more than one grid resolution.
+
+For the N100 single-shell benchmark, refining from 256 ejecta and 320 CSM cells to 1024 and 1280 changes the full light-curve peak by 0.61\% and the signed early-excess integral by 1.43\%. The excess is measured against a matched no-CSM control over the same two-day interval after the baseline encounter. Timestep caps of 100, 50 and 25 s and independent CSM refinement also pass the adopted 5\% amplitude/integral and 0.1-day timing criteria. Across these tests and the two warm-wind smokes, the largest stage energy residual is $3.7\times10^{-6}$ of processed energy. These checks establish numerical consistency for the tested configurations, rather than the accuracy of the grey/LTE approximation.
 
 The figures are retained in \code{Analysis/figures}. The HESMA DDT reference points are theoretical radiative-transfer products \cite{sim2013,hesma2017}, whilst STRATA-NOVA provides a grey radiation-hydrodynamic estimate. The $U$, $B$, $V$ and $R$ magnitudes use the corresponding passbands rather than a wavelength-integrated optical luminosity. These differences in method are relevant when interpreting agreement between the curves.
 
@@ -294,6 +293,7 @@ The SNEC \cite{morozova2015,snecmanual} and SuperSNEC \cite{supersnec2026} refer
 \bibitem{wee2018} Wee, J., Chakraborty, N., Wang, J. \& Penprase, B. E. (2018). Optical and Infrared Photometry of the Nearby SN 2017cbv. \textit{ApJ}, 863, 90. \href{https://doi.org/10.3847/1538-4357/aacd4e}{doi:10.3847/1538-4357/aacd4e}.
 \bibitem{wang2020} Wang, L., Contreras, C., Hu, M., et al. (2020). Optical and Near-infrared Observations of the Nearby SN Ia 2017cbv. \textit{ApJ}, 904, 14. \href{https://cdsarc.cds.unistra.fr/viz-bin/ReadMe/J/ApJ/904/14}{CDS observational catalogue}.
 \bibitem{hosseinzadeh2017} Hosseinzadeh, G., Sand, D. J., Valenti, S., et al. (2017). Early Blue Excess from the Type Ia Supernova 2017cbv and Implications for Its Progenitor. \textit{ApJL}, 845, L11. \href{https://arxiv.org/abs/1706.08990}{arXiv:1706.08990}.
+\bibitem{krumholz2007} Krumholz, M. R., Klein, R. I., McKee, C. F. \& Bolstad, J. (2007). Equations and Algorithms for Mixed-Frame Flux-Limited Diffusion Radiation Hydrodynamics. \textit{ApJ}, 667, 626--643. \href{https://www.mso.anu.edu.au/~krumholz/publications/2007/krumholz07d.pdf}{Author's copy}.
 \end{thebibliography}
 \end{multicols}}
 \end{document}

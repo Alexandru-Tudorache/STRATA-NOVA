@@ -2,7 +2,6 @@ program snec
 
   use blmod, only: dtime, dtime_p, time, nt, ntstart, tstart,   &
      tdump, tdump_scalar, tdump_check, time_Ni, &
-     expanded_input_detected, &
      diag_hydro_rad_iters, diag_scratch_count, &
      diag_analysis_called, diag_ni_eval_total, diag_ni_eval_remap, &
      diag_scratch_reason, diag_scratch_status, diag_scratch_location
@@ -37,15 +36,14 @@ program snec
 
   call artificial_viscosity
 
-  call output_all(0)
-  call output_all(1)
-  ! skip the uninitialized observer sample for imported ejecta
-  if (.not.expanded_input_detected) call output_all(2)
-
-  call timestep
-
   time = tstart
   nt = ntstart
+  if (.not.sedov) call analysis
+  call output_all(0)
+  call output_all(1)
+  call output_all(2)
+
+  call timestep
 
   call compute_adaptive_periods(time, dtime, dtout, dtout_scalar, Ni_period)
 
@@ -94,6 +92,18 @@ program snec
      ! retry rejected trials inside blstep before accumulating sources
      call blstep
      call conservation_update_sources(dtime)
+     time = time+dtime
+     nt = nt+1
+     call conservation_compute_energies
+
+     OutputFlag = time.ge.tdump.or.time.ge.tend.or.nt.ge.ntmax
+     OutputFlagScalar = time.ge.tdump_scalar.or.time.ge.tend.or.nt.ge.ntmax
+     if (ntout.gt.0) OutputFlag=OutputFlag.or.mod(nt,int(ntout,int64)).eq.0
+     if (ntout_scalar.gt.0) OutputFlagScalar=OutputFlagScalar.or.mod(nt,int(ntout_scalar,int64)).eq.0
+     if (.not.sedov.and.(OutputFlag.or.OutputFlagScalar)) then
+        call analysis
+        diag_analysis_called=.true.
+     endif
      if (record_step_timing) then
         call system_clock(t_count_end)
         blstep_walltime = dble(t_count_end - t_count_start) / dble(t_count_rate) * 1.0d3
@@ -102,17 +112,6 @@ program snec
             diag_hydro_rad_iters, diag_scratch_count, &
             diag_analysis_called, diag_scratch_reason, &
             diag_scratch_status, diag_scratch_location
-     endif
-
-     ! advance counters only after the accepted update
-     nt = nt + 1
-
-     if (ntout.gt.0) then
-        if ( mod(nt,int(ntout,int64)) .eq. 0) OutputFlag = .true.
-     endif
-
-     if (ntout_scalar.gt.0) then
-        if ( mod(nt,int(ntout_scalar,int64)) .eq. 0 ) OutputFlagScalar = .true.
      endif
 
      if (ntout_check.gt.0) then
@@ -133,8 +132,6 @@ program snec
         tdump_check=tdump_check+dtout_check
         OutputFlagCheck = .true.
      endif
-
-     time = time+dtime
 
      if (OutputFlag) then
         call output_all(0)
@@ -158,9 +155,6 @@ program snec
            write(*,'(A,I6,A,I6,A)') " Ni evals: ", diag_ni_eval_total, &
                 "  (remap-forced resets: ", diag_ni_eval_remap, ")"
         endif
-        call output_all(0)
-        call output_all(1)
-        call output_all(2)
         call write_run_summary(nt)
         exit
      endif
@@ -172,9 +166,6 @@ program snec
            write(*,'(A,I6,A,I6,A)') " Ni evals: ", diag_ni_eval_total, &
                 "  (remap-forced resets: ", diag_ni_eval_remap, ")"
         endif
-        call output_all(0)
-        call output_all(1)
-        call output_all(2)
         call write_run_summary(nt)
         stop 1
      endif

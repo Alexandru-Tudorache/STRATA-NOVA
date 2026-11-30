@@ -4,15 +4,16 @@ subroutine blstep
                     Q, Qterm, kappa, kappa_table, dkappadt, lambda, inv_kappa, lum, &
                     p_rad, dpdt, dedt, entropy, Ni_heating, Ni_deposit_function, &
                     bomb_heating, Ni_total_luminosity, Ni_energy_rate, &
-                    time, dtime, shockpos_stop, nt, tdump_scalar, &
+                    time, dtime, shockpos_stop, nt, &
                     expanded_input_detected, &
                     time_Ni, time_Ni_last_fired, &
+                    zav, ion_fractions, free_electron_frac, &
+                    energy_audit_prev_rad_power, radiation_work_boundary_power, &
                     diag_scratch_count, diag_scratch_reason, &
                     diag_scratch_status, diag_scratch_location, diag_analysis_called
   use parameters
   use physical_constants
   implicit none
-  logical :: scalar_analysis_needed
 
   ! save variables
   real*8 :: rho_save(imax),temp_save(imax),vel_save(imax)
@@ -26,6 +27,9 @@ subroutine blstep
   real*8 :: bomb_heating_save(imax)
   real*8 :: time_Ni_save, time_Ni_last_fired_save
   real*8 :: Ni_total_luminosity_save, Ni_energy_rate_save
+  real*8, allocatable :: zav_save(:,:), ions_save(:,:,:)
+  real*8 :: electrons_save(imax)
+  real*8 :: boundary_work_save
 
   integer :: iterations
   logical :: scratch_file_exists
@@ -63,6 +67,13 @@ subroutine blstep
   time_Ni_last_fired_save = time_Ni_last_fired
   Ni_total_luminosity_save = Ni_total_luminosity
   Ni_energy_rate_save = Ni_energy_rate
+  electrons_save=free_electron_frac
+  if (allocated(zav)) then
+     allocate(zav_save,source=zav)
+     allocate(ions_save,source=ion_fractions)
+  endif
+  boundary_work_save=radiation_work_boundary_power
+  energy_audit_prev_rad_power=lum(imax)
 
   iterations = 0
   diag_scratch_count = 0
@@ -98,6 +109,7 @@ subroutine blstep
         close(998)
 
         dtime = dtime / 2.0d0
+        if (dtime.lt.dtmin) error stop 'scratch retry requires a timestep below dtmin'
         rho = rho_save
         temp = temp_save
         ye = ye_save
@@ -109,10 +121,7 @@ subroutine blstep
         r = r_save
         cr = cr_save
 
-        ! hydro_rad.F90 updates several derived fields before it checks for convergence
-        ! older 'saved' terms MUST be fed into the next evolution loop if a failure occurs
-        ! if not, this can poison the next step and destroy the output's physicality
-
+        ! restore derived fields before retrying
         Q = Q_save
         Qterm = Qterm_save
         kappa = kappa_save
@@ -132,6 +141,12 @@ subroutine blstep
         time_Ni_last_fired = time_Ni_last_fired_save
         Ni_total_luminosity = Ni_total_luminosity_save
         Ni_energy_rate = Ni_energy_rate_save
+        free_electron_frac=electrons_save
+        if (allocated(zav)) then
+           zav=zav_save
+           ion_fractions=ions_save
+        endif
+        radiation_work_boundary_power=boundary_work_save
         diag_scratch_count = diag_scratch_count + 1
         scratch_step = .false.
 
@@ -158,25 +173,6 @@ subroutine blstep
         call shock_capture
      endif
      
-     ! compute luminosity
-     ! time is the "old" time here (same one used in snec.F90 for tdump_scalar)
-     if (.not.sedov) then
-        scalar_analysis_needed = time.eq.0.0d0 .or. time.ge.tdump_scalar .or. &
-             time+dtime.ge.tend .or. nt+1.ge.ntmax
-        if (ntout_scalar.gt.0) scalar_analysis_needed = scalar_analysis_needed .or. &
-             mod(nt+1,int(ntout_scalar,int64)).eq.0
-        if (scalar_analysis_needed) then
-           call analysis
-           diag_analysis_called = .true.
-        endif
-     endif
-
-     ! energy conservation: we already did an initial call in problem.F90
-     ! here we just sample it on the scalar dump cadence
-     if (time.ge.tdump_scalar) then
-        call conservation_compute_energies
-     endif
-
   enddo
 
 end subroutine blstep

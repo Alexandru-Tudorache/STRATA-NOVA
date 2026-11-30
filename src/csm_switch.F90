@@ -182,7 +182,7 @@ contains
     write(u,'(*(ES14.6E3,1X))') composition%mass_numbers(:)
     write(u,'(*(ES14.6E3,1X))') composition%charge_numbers(:)
     do i = 1, composition%n_zones
-       write(u,'(2ES18.10E3,1X,*(ES14.6E3,1X))') composition%mass(i), &
+       write(u,'(2ES24.16E3,1X,*(ES24.16E3,1X))') composition%mass(i), &
             composition%radius(i), composition%fractions(i,1:composition%n_isotopes)
     enddo
     close(u)
@@ -293,6 +293,10 @@ contains
           return
        endif
     enddo
+    if (value.gt.0.0d0) then
+       write(*,*) 'Missing isotope required by CSM preset: ',trim(target_species)
+       error stop 'CSM preset requires all of its positive-abundance isotopes'
+    endif
   end subroutine assign_species_fraction
 
   ! derive composition scalars from normalized isotope mass fractions
@@ -439,10 +443,12 @@ contains
     real*8, intent(in) :: shell_masses(:)
     real*8, intent(out) :: new_mass(size(shell_masses))
     integer :: i
+    real*8 :: added_mass
 
-    new_mass(1) = surface_mass + shell_masses(1)
-    do i = 2, size(shell_masses)
-       new_mass(i) = new_mass(i-1) + shell_masses(i)
+    added_mass=0.0d0
+    do i=1,size(shell_masses)
+       added_mass=added_mass+shell_masses(i)
+       new_mass(i)=surface_mass+added_mass
     enddo
   end subroutine cumulative_from_surface
 
@@ -520,7 +526,7 @@ module csm_profile_builders
   use csm_shared
   use parameters, only: mass_scheme, csm_mass_msun, csm_outer_radius_cm, &
        csm_wind_velocity_kms, csm_temperature_k, csm_mdot_msun_per_yr, &
-       csm_extension_zones, csm_blend_zones
+       csm_extension_zones
   implicit none
 
   real*8, parameter :: wind_history_rise_end_yr=5.0d4
@@ -546,7 +552,7 @@ contains
     integer :: surface_anchor_index
     logical :: terminal_surface_repaired
     real*8 :: surface_mass, surface_radius, surface_density
-    real*8 :: surface_temp, surface_vel, surface_omega, surface_step, wind_ye
+    real*8 :: surface_temp, surface_vel, surface_omega, wind_ye
     real*8 :: inner_slope, outer_slope, target_mass_msun, target_mass_cgs
     real*8 :: delta_t_yr, mdot_start, mdot_burst, outer_norm
     real*8 :: terminal_density_original, terminal_temperature_original
@@ -578,8 +584,6 @@ contains
        stop 1
     endif
 
-    surface_step = max(surface_radius-base_work%radius(max(1,n_old-1)), &
-         surface_radius*1.0d-6)
     wind_ye = electron_fraction_from_mix(mix_aligned, base_composition%mass_numbers, &
          base_composition%charge_numbers)
     scheme_norm = lower_trimmed(mass_scheme)
@@ -594,8 +598,7 @@ contains
     allocate(temp_new(n_new), vel_new(n_new), new_mass(n_new), invariant(n_new))
     allocate(shell_masses(n_new))
 
-    call build_wind_radii(surface_radius, csm_outer_radius_cm, n_new, &
-         surface_step, new_radius)
+    call build_wind_radii(surface_radius, csm_outer_radius_cm, n_new, new_radius)
     ! build the density profile before assigning shell masses
     call solve_attached_density(base_work, new_radius, target_mass_cgs, &
          rho_new, rho_analytic, outer_norm, density_transition_zones, &
@@ -603,9 +606,11 @@ contains
 
     call compute_shell_masses(surface_radius, new_radius, rho_new, shell_masses)
     call cumulative_from_surface(surface_mass, shell_masses, new_mass)
-    call build_temperature_bridge(surface_radius, surface_temp, new_radius, temp_new)
-    call build_velocity_bridge(surface_vel, scheme_norm, new_radius, vel_new, &
-         velocity_transition_zones)
+    temp_new(:)=csm_temperature_k
+    if (csm_temperature_k.le.0.0d0) error stop 'Attached CSM requires a positive temperature'
+    vel_new(:)=csm_wind_velocity_kms*1.0d5
+    if (trim(scheme_norm).eq.'continuous_mass') vel_new(:)=surface_vel
+    velocity_transition_zones=0
 
     invariant(:) = 4.0d0*pi_cgs*new_radius(:)**3*rho_new(:)
 
@@ -639,7 +644,7 @@ contains
     else if (trim(scheme_norm).eq.'non_constant_mass_loss' .or. trim(scheme_norm).eq.'constant_mass_loss') then
        diag%density_smoothing_mode = 'physical_discontinuity_r2_wind'
     else
-       diag%density_smoothing_mode = 'attached_c1_mass_exact'
+       diag%density_smoothing_mode = 'physical_discontinuity_r3_envelope'
     endif
     diag%density_transition_zones = density_transition_zones
     diag%density_inner_log_slope = inner_slope
@@ -655,7 +660,7 @@ contains
     if (trim(scheme_norm).eq.'non_constant_mass_loss' .or. trim(scheme_norm).eq.'constant_mass_loss') then
        diag%velocity_smoothing_mode = 'physical_ejecta_wind_jump'
     else if (trim(scheme_norm).eq.'constant_density') then
-       diag%velocity_smoothing_mode = 'log_radius_c2_smootherstep'
+       diag%velocity_smoothing_mode = 'physical_ejecta_wind_jump'
     else
        diag%velocity_smoothing_mode = 'surface_comoving_unchanged'
     endif
@@ -839,229 +844,44 @@ contains
     write(*,*) '  repaired terminal rho,T = ',profile%rho(n),profile%temp(n)
   end subroutine repair_terminal_surface_state
 
-  ! normalize the finite-volume envelope and bridge to the requested mass
-  subroutine solve_attached_density(base_profile, radii, target_mass_cgs, &
-       rho_final, rho_analytic, outer_norm, transition_zones, inner_slope, outer_slope)
+  ! integrate the requested density law over each physical interval
+  subroutine solve_attached_density(base_profile,radii,target_mass_cgs, &
+       rho_final,rho_analytic,outer_norm,transition_zones,inner_slope,outer_slope)
     type(csm_profile_data), intent(in) :: base_profile
-    real*8, intent(in) :: radii(:), target_mass_cgs
-    real*8, intent(out) :: rho_final(size(radii)), rho_analytic(size(radii))
-    real*8, intent(out) :: outer_norm, inner_slope, outer_slope
+    real*8, intent(in) :: radii(:),target_mass_cgs
+    real*8, intent(out) :: rho_final(size(radii)),rho_analytic(size(radii))
+    real*8, intent(out) :: outer_norm,inner_slope,outer_slope
     integer, intent(out) :: transition_zones
-
-    integer :: n_blend, iter, i
-    real*8 :: surface_radius, surface_rho, log_lo, log_hi, log_mid
-    real*8 :: mass_lo, mass_hi, mass_mid, relerr, bridge_dex, shell_inner_radius
-    real*8, parameter :: max_bridge_dex_per_zone = 2.5d-1
-    real*8, allocatable :: trial(:), shell_masses(:)
-
-    surface_radius = base_profile%radius(base_profile%n_zones)
-    surface_rho = base_profile%rho(base_profile%n_zones)
-    inner_slope = clipped_density_slope(base_profile%radius,base_profile%rho, &
-         base_profile%n_zones)
-
-    ! a uniform shell keeps its physical density jump at attachment
-    if (trim(lower_trimmed(mass_scheme)).eq.'constant_density') then
-       outer_norm = target_mass_cgs / max((4.0d0*pi_cgs/3.0d0) * &
-            (radii(size(radii))**3-surface_radius**3),1.0d-99)
-       rho_final(:)=max(outer_norm,1.0d-99)
-       rho_analytic(:)=rho_final(:)
-       transition_zones=0
-       inner_slope=0.0d0
-       outer_slope=0.0d0
-       return
-    endif
-
-    if (trim(lower_trimmed(mass_scheme)).eq.'constant_mass_loss' .or. &
-         trim(lower_trimmed(mass_scheme)).eq.'non_constant_mass_loss') then
-       call fill_wind_density(surface_radius,radii,rho_final,rho_analytic,outer_norm)
-       transition_zones=0
-       inner_slope=-2.0d0
-       outer_slope=-2.0d0
-       return
-    endif
-
-    ! only the attached continuous-mass envelope uses the density bridge
-    n_blend = min(max(csm_blend_zones,0),max(0,size(radii)-1))
-    shell_inner_radius = surface_radius
-    if (n_blend.gt.0) shell_inner_radius = radii(n_blend)
-    outer_slope = attached_background_log_slope()
-
-    allocate(trial(size(radii)),shell_masses(size(radii)))
-
-    do
-       log_lo = log(max(surface_rho,1.0d-99))-40.0d0
-       log_hi = log(max(surface_rho,1.0d-99))+4.0d0
-
-       call fill_attached_candidate(base_profile,radii,exp(log_lo), &
-            n_blend,trial,rho_analytic)
-       call compute_shell_masses(surface_radius,radii,trial,shell_masses)
-       mass_lo = sum(shell_masses)
-
-       call fill_attached_candidate(base_profile,radii,exp(log_hi), &
-            n_blend,trial,rho_analytic)
-       call compute_shell_masses(surface_radius,radii,trial,shell_masses)
-       mass_hi = sum(shell_masses)
-
-       do while (target_mass_cgs.gt.mass_hi .and. log_hi.lt.650.0d0)
-          log_hi = log_hi + 4.0d0
-          call fill_attached_candidate(base_profile,radii,exp(log_hi), &
-               n_blend,trial,rho_analytic)
-          call compute_shell_masses(surface_radius,radii,trial,shell_masses)
-          mass_hi = sum(shell_masses)
-       enddo
-
-       if (target_mass_cgs.ge.mass_lo .and. target_mass_cgs.le.mass_hi) exit
-       if (target_mass_cgs.lt.mass_lo .and. n_blend.gt.0) then
-          n_blend = n_blend-1
-          cycle
-       endif
-       write(*,*) '******* Could not bracket the requested attached-CSM mass.'
-       write(*,*) '        target_mass_g, minimum_bridge_mass_g, bracket_mass_g = ', &
-            target_mass_cgs,mass_lo,mass_hi
-       write(*,*) '        Increase csm_extension_zones or reduce csm_blend_zones.'
-       stop 1
-    enddo
-
-    ! bisect the density normalization until the integrated mass matches
-    do iter=1,180
-       log_mid = 0.5d0*(log_lo+log_hi)
-       call fill_attached_candidate(base_profile,radii,exp(log_mid), &
-            n_blend,trial,rho_analytic)
-       call compute_shell_masses(surface_radius,radii,trial,shell_masses)
-       mass_mid = sum(shell_masses)
-       if (mass_mid.lt.target_mass_cgs) then
-          log_lo = log_mid
-       else
-          log_hi = log_mid
-       endif
-       relerr = abs(mass_mid-target_mass_cgs)/max(target_mass_cgs,1.0d-99)
-       if (relerr.lt.1.0d-12) exit
-    enddo
-
-    outer_norm = exp(0.5d0*(log_lo+log_hi))
-    call fill_attached_candidate(base_profile,radii,outer_norm,n_blend, &
-         rho_final,rho_analytic)
-    transition_zones = n_blend
-    shell_inner_radius = surface_radius
-    if (n_blend.gt.0) shell_inner_radius = radii(n_blend)
-    outer_slope = attached_background_log_slope()
-
-    do i=1,size(rho_final)
-       if (rho_final(i).ne.rho_final(i) .or. rho_final(i).le.0.0d0) then
-          write(*,*) '******* Attached CSM density bridge produced an invalid state at zone ',i
-          stop 1
-       endif
-    enddo
-
-    call compute_shell_masses(surface_radius,radii,rho_final,shell_masses)
-    relerr = abs(sum(shell_masses)-target_mass_cgs)/max(target_mass_cgs,1.0d-99)
-    if (relerr.gt.1.0d-9) then
-       write(*,*) '******* Attached CSM mass conservation failed after bridge solve.'
-       write(*,*) '        fractional mass error = ',relerr
-       stop 1
-    endif
-
-    bridge_dex = attached_bridge_max_dex(surface_rho,rho_final,n_blend)
-    if (bridge_dex.gt.max_bridge_dex_per_zone) then
-       write(*,*) '******* WARNING: attached CSM bridge is under-resolved at the requested width.'
-       write(*,*) '        max |Delta log10 rho| per bridge zone = ',bridge_dex
-       write(*,*) '        Increase csm_blend_zones or csm_extension_zones if needed.'
-    endif
-
-    deallocate(trial,shell_masses)
-  end subroutine solve_attached_density
-
-  real*8 function attached_bridge_max_dex(surface_rho,rho_values,n_blend) result(max_dex)
-    real*8, intent(in) :: surface_rho,rho_values(:)
-    integer, intent(in) :: n_blend
-    integer :: i,ncheck
-    real*8 :: prev_rho,dex
-
-    max_dex = 0.0d0
-    if (n_blend.le.0) return
-    prev_rho = max(surface_rho,1.0d-99)
-    ncheck = min(n_blend,size(rho_values))
-    do i=1,ncheck
-       dex = abs(log10(max(rho_values(i),1.0d-99)/prev_rho))
-       max_dex = max(max_dex,dex)
-       prev_rho = max(rho_values(i),1.0d-99)
-    enddo
-  end function attached_bridge_max_dex
-
-  ! construct a trial log-density bridge for the mass solve
-  subroutine fill_attached_candidate(base_profile,radii,outer_norm, &
-       n_blend,rho_candidate,rho_analytic)
-    type(csm_profile_data), intent(in) :: base_profile
-    real*8, intent(in) :: radii(:), outer_norm
-    integer, intent(in) :: n_blend
-    real*8, intent(out) :: rho_candidate(size(radii)),rho_analytic(size(radii))
-
+    real*8 :: surface_radius,rin,volume,normalization
     integer :: i
-    real*8 :: surface_radius,surface_rho,inner_slope,x0,x1,x,u,dx,shell_inner_radius
-    real*8 :: y0,y1,m0,m1,h00,h10,h01,h11,shape,secant
 
-    surface_radius = base_profile%radius(base_profile%n_zones)
-    surface_rho = base_profile%rho(base_profile%n_zones)
-    inner_slope = clipped_density_slope(base_profile%radius,base_profile%rho, &
-         base_profile%n_zones)
-    x0 = log(max(surface_radius,1.0d-99))
-    shell_inner_radius = surface_radius
-    if (n_blend.gt.0) shell_inner_radius = radii(n_blend)
-
-    do i=1,size(radii)
-       shape = attached_background_shape(radii(i),surface_radius)
-       rho_analytic(i) = max(1.0d-99,outer_norm*shape)
-       rho_candidate(i) = rho_analytic(i)
-    enddo
-
-    if (n_blend.le.0) return
-
-    ! join the density endpoints with a cubic in log radius and log density
-    x1 = log(max(radii(n_blend),surface_radius*(1.0d0+1.0d-12)))
-    y0 = log(max(surface_rho,1.0d-99))
-    y1 = log(max(rho_analytic(n_blend),1.0d-99))
-    dx = max(x1-x0,1.0d-99)
-    secant = (y1-y0)/dx
-    m0 = inner_slope
-    m1 = attached_background_log_slope()
-    call limit_monotone_hermite_slopes(secant,m0,m1)
-
-    do i=1,n_blend
-          x = log(max(radii(i),1.0d-99))
-          u = max(0.0d0,min(1.0d0,(x-x0)/dx))
-          h00 = 2.0d0*u**3-3.0d0*u**2+1.0d0
-          h10 = u**3-2.0d0*u**2+u
-          h01 = -2.0d0*u**3+3.0d0*u**2
-          h11 = u**3-u**2
-          rho_candidate(i) = exp(h00*y0+h10*dx*m0+h01*y1+h11*dx*m1)
-          rho_candidate(i) = max(rho_candidate(i),1.0d-99)
-    enddo
-    rho_candidate(n_blend) = rho_analytic(n_blend)
-  end subroutine fill_attached_candidate
-
-  ! keep the log-density bridge monotone
-  subroutine limit_monotone_hermite_slopes(secant,slope_left,slope_right)
-    real*8, intent(in) :: secant
-    real*8, intent(inout) :: slope_left,slope_right
-    real*8 :: alpha,beta,scale,norm2
-
-    if (abs(secant).le.1.0d-14) then
-       slope_left = 0.0d0
-       slope_right = 0.0d0
-       return
-    endif
-    if (slope_left*secant.le.0.0d0) slope_left = 0.0d0
-    if (slope_right*secant.le.0.0d0) slope_right = 0.0d0
-    ! limit the endpoint slopes to avoid overshooting the log-density bridge
-    alpha = slope_left/secant
-    beta = slope_right/secant
-    norm2 = alpha*alpha+beta*beta
-    if (norm2.gt.9.0d0) then
-       scale = 3.0d0/sqrt(norm2)
-       slope_left = scale*alpha*secant
-       slope_right = scale*beta*secant
-    endif
-  end subroutine limit_monotone_hermite_slopes
+    surface_radius=base_profile%radius(base_profile%n_zones)
+    transition_zones=0
+    select case(trim(lower_trimmed(mass_scheme)))
+    case('constant_density')
+       outer_norm=target_mass_cgs/((4.0d0*pi_cgs/3.0d0)*(radii(size(radii))**3-surface_radius**3))
+       rho_final=outer_norm
+       rho_analytic=rho_final
+       inner_slope=0.0d0
+    case('constant_mass_loss','non_constant_mass_loss')
+       call fill_wind_density(surface_radius,radii,rho_final,rho_analytic,outer_norm)
+       inner_slope=-2.0d0
+    case('continuous_mass')
+       normalization=target_mass_cgs/log(radii(size(radii))/surface_radius)
+       outer_norm=normalization/(4.0d0*pi_cgs*surface_radius**3)
+       rin=surface_radius
+       do i=1,size(radii)
+          volume=(4.0d0*pi_cgs/3.0d0)*(radii(i)**3-rin**3)
+          rho_final(i)=normalization*log(radii(i)/rin)/volume
+          rho_analytic(i)=outer_norm*(0.5d0*(rin+radii(i))/surface_radius)**(-3.0d0)
+          rin=radii(i)
+       enddo
+       inner_slope=-3.0d0
+    case default
+       error stop 'Unknown attached-CSM density prescription'
+    end select
+    outer_slope=inner_slope
+  end subroutine solve_attached_density
 
   ! derive each wind density from integrated mass divided by shell volume
   subroutine fill_wind_density(surface_radius,radii,rho_final,rho_analytic,outer_norm)
@@ -1104,174 +924,20 @@ contains
   end subroutine fill_wind_density
 
 
-  real*8 function attached_background_shape(radius,surface_radius) result(shape)
-    real*8, intent(in) :: radius,surface_radius
-    character(len=32) :: scheme_norm
-    scheme_norm = lower_trimmed(mass_scheme)
-    if (trim(scheme_norm).eq.'constant_density') then
-       shape = 1.0d0
-    else if (trim(scheme_norm).eq.'continuous_mass') then
-       shape = (radius/surface_radius)**(-3.0d0)
-    else
-       shape = (radius/surface_radius)**(-2.0d0)
-    endif
-  end function attached_background_shape
-
-  real*8 function attached_background_log_slope() result(slope)
-    character(len=32) :: scheme_norm
-    scheme_norm = lower_trimmed(mass_scheme)
-    if (trim(scheme_norm).eq.'constant_density') then
-       slope = 0.0d0
-    else if (trim(scheme_norm).eq.'continuous_mass') then
-       slope = -3.0d0
-    else
-       slope = -2.0d0
-    endif
-  end function attached_background_log_slope
-
-
-  real*8 function smoothstep01(value) result(weight)
-    real*8, intent(in) :: value
-    real*8 :: x
-    x = max(0.0d0,min(1.0d0,value))
-    weight = x*x*(3.0d0-2.0d0*x)
-  end function smoothstep01
-
-  real*8 function smootherstep01(value) result(weight)
-    real*8, intent(in) :: value
-    real*8 :: x
-    x = max(0.0d0,min(1.0d0,value))
-    weight = x*x*x*(10.0d0+x*(-15.0d0+6.0d0*x))
-  end function smootherstep01
-
-  ! assign comoving material, free wind or a smooth uniform-shell transition
-  subroutine build_velocity_bridge(surface_vel,scheme_norm,radii,vel_new, &
-       transition_zones)
-    real*8, intent(in) :: surface_vel,radii(:)
-    character(len=*), intent(in) :: scheme_norm
-    real*8, intent(out) :: vel_new(size(radii))
-    integer, intent(out) :: transition_zones
-    integer :: i
-    real*8 :: x0,x1,x,weight,wind_vel
-
-    if (trim(scheme_norm).ne.'non_constant_mass_loss' .and. trim(scheme_norm).ne.'constant_mass_loss' .and. &
-         trim(scheme_norm).ne.'constant_density') then
-       vel_new(:) = surface_vel
-       transition_zones = 0
-       return
-    endif
-
-    ! convert the requested wind speed to cgs units
-    wind_vel = csm_wind_velocity_kms*1.0d5
-
-    if (trim(scheme_norm).eq.'non_constant_mass_loss' .or. trim(scheme_norm).eq.'constant_mass_loss') then
-       vel_new(:) = wind_vel
-       transition_zones = 0
-       return
-    endif
-
-    ! smooth the uniform-shell velocity transition in log radius
-    transition_zones = min(size(radii),max(2,csm_blend_zones))
-    x0 = log(max(radii(1),1.0d-99))
-    x1 = log(max(radii(transition_zones),radii(1)*(1.0d0+1.0d-12)))
-
-    do i=1,size(radii)
-       if (i.le.transition_zones) then
-          x = (log(max(radii(i),1.0d-99))-x0)/max(x1-x0,1.0d-99)
-          weight = smootherstep01(x)
-          vel_new(i) = surface_vel+weight*(wind_vel-surface_vel)
-       else
-          vel_new(i) = wind_vel
-       endif
-    enddo
-
-    vel_new(1) = surface_vel
-    vel_new(transition_zones:size(radii)) = wind_vel
-  end subroutine build_velocity_bridge
-
-  ! join positive endpoint temperatures in log radius and log temperature
-  subroutine build_temperature_bridge(surface_radius,surface_temp,radii,temp_new)
-    real*8, intent(in) :: surface_radius,surface_temp,radii(:)
-    real*8, intent(out) :: temp_new(size(radii))
-    integer :: i,n_blend
-    real*8 :: x0,x1,x,w,log_left,log_right
-
-    ! blend positive endpoint temperatures in log space
-    n_blend = min(max(csm_blend_zones,1),max(1,size(radii)-1))
-    x0 = log(max(surface_radius,1.0d-99))
-    x1 = log(max(radii(n_blend),surface_radius*(1.0d0+1.0d-12)))
-    do i=1,size(radii)
-       if (i.le.n_blend .and. surface_temp.gt.0.0d0 .and. csm_temperature_k.gt.0.0d0) then
-          x = log(max(radii(i),1.0d-99))
-          w = smoothstep01((x-x0)/max(x1-x0,1.0d-99))
-          log_left = log(surface_temp)
-          log_right = log(csm_temperature_k)
-          temp_new(i) = exp((1.0d0-w)*log_left+w*log_right)
-       else
-          temp_new(i) = csm_temperature_k
-       endif
-    enddo
-  end subroutine build_temperature_bridge
-
-  ! resolve the attachment before expanding the radial spacing
-  subroutine build_wind_radii(surface_radius,outer_radius,n_terms,first_step,radii)
-    real*8, intent(in) :: surface_radius,outer_radius,first_step
+  ! refine the contact as the requested csm resolution increases
+  subroutine build_wind_radii(surface_radius,outer_radius,n_terms,radii)
+    real*8, intent(in) :: surface_radius,outer_radius
     integer, intent(in) :: n_terms
     real*8, intent(out) :: radii(n_terms)
-    real*8 :: total_span,first_step_eff
     integer :: i
-
-    total_span = outer_radius-surface_radius
-    if (total_span.le.0.0d0) then
-       write(*,*) '******* Attached-CSM radial span must be positive'
-       stop 1
-    endif
-
-    first_step_eff = min(first_step,0.5d0*total_span)
-    first_step_eff = max(first_step_eff,total_span*1.0d-12)
-    call fill_geometric_radii(first_step_eff,radii)
-
-    if (.not.radii_strictly_increasing(radii)) then
-       first_step_eff = min(first_step,4.0d0*total_span/dble(max(n_terms,1)))
-       first_step_eff = max(first_step_eff,total_span*1.0d-12)
-       call fill_geometric_radii(first_step_eff,radii)
-    endif
-
-    do i=2,n_terms
-       if (radii(i).le.radii(i-1)) then
-          write(*,*) '******* Attached-CSM radial grid is not strictly increasing at zone ',i
-          stop 1
-       endif
+    if (surface_radius.le.0.0d0 .or. outer_radius.le.surface_radius) &
+         error stop 'Invalid attached-CSM radial range'
+    do i=1,n_terms
+       radii(i)=surface_radius*exp(log(outer_radius/surface_radius)*dble(i)/dble(n_terms))
     enddo
-
-  contains
-
-    subroutine fill_geometric_radii(step0,rout)
-      real*8, intent(in) :: step0
-      real*8, intent(out) :: rout(n_terms)
-      real*8 :: local_growth,local_width
-      integer :: j
-      local_growth = solve_growth_factor(step0,n_terms,total_span)
-      local_width = step0
-      rout(1)=surface_radius+local_width
-      do j=2,n_terms
-         local_width=local_width*local_growth
-         rout(j)=rout(j-1)+local_width
-      enddo
-      rout(n_terms)=outer_radius
-    end subroutine fill_geometric_radii
-
-    logical function radii_strictly_increasing(rin) result(ok)
-      real*8, intent(in) :: rin(n_terms)
-      integer :: j
-      ok=.true.
-      do j=2,n_terms
-         if (rin(j).le.rin(j-1)) then
-            ok=.false.
-            return
-         endif
-      enddo
-    end function radii_strictly_increasing
+    radii(n_terms)=outer_radius
+    if (radii(1).le.surface_radius) error stop 'Unresolved first CSM interval'
+    if (any(radii(2:).le.radii(:n_terms-1))) error stop 'Unresolved CSM radial interval'
   end subroutine build_wind_radii
 
   subroutine copy_profile_with_append(base_profile,base_mass,base_temp,base_rho, &
@@ -1314,97 +980,13 @@ contains
     enddo
   end subroutine copy_profile_with_append
 
-  real*8 function clipped_density_slope(radius,rho,i_anchor) result(slope)
-    real*8, intent(in) :: radius(:),rho(:)
-    integer, intent(in) :: i_anchor
-    integer :: i0,i1
-    real*8 :: dx
-
-    i0=max(1,i_anchor-1)
-    i1=min(size(radius),i_anchor+1)
-    if (i1.le.i0) then
-       slope=-3.0d0
-       return
-    endif
-    dx=log(max(radius(i1),1.0d-99))-log(max(radius(i0),1.0d-99))
-    if (abs(dx).le.1.0d-99) then
-       slope=-3.0d0
-    else
-       slope=(log(max(rho(i1),1.0d-99))-log(max(rho(i0),1.0d-99)))/dx
-    endif
-    slope=min(-0.05d0,max(-12.0d0,slope))
-  end function clipped_density_slope
-
-  real*8 function geometric_series_sum(first_step,growth,n_terms) result(series_sum)
-    real*8, intent(in) :: first_step,growth
-    integer, intent(in) :: n_terms
-    if (abs(growth-1.0d0).le.1.0d-12) then
-       series_sum=first_step*dble(n_terms)
-    else
-       series_sum=first_step*(growth**n_terms-1.0d0)/(growth-1.0d0)
-    endif
-  end function geometric_series_sum
-
-  ! bisect the geometric spacing needed to reach the requested radius
-  real*8 function solve_growth_factor(first_step,n_terms,total_span) result(growth)
-    real*8, intent(in) :: first_step,total_span
-    integer, intent(in) :: n_terms
-    real*8 :: lower,upper,middle,span,uniform_span
-    integer :: iter
-
-    if (n_terms.le.1) then
-       growth=1.0d0
-       return
-    endif
-    if (total_span.lt.first_step*(1.0d0-1.0d-12)) then
-       write(*,*) '******* First attached-CSM radial step exceeds the total CSM span'
-       stop 1
-    endif
-
-    uniform_span = first_step*dble(n_terms)
-    if (abs(total_span-uniform_span).le.1.0d-12*max(total_span,1.0d0)) then
-       growth=1.0d0
-       return
-    endif
-
-    if (total_span.gt.uniform_span) then
-       lower=1.0d0
-       upper=1.02d0
-       do while (geometric_series_sum(first_step,upper,n_terms).lt.total_span)
-          upper=upper*1.1d0
-          if (upper.gt.10.0d0) then
-             write(*,*) '******* Could not solve for attached-CSM radial growth factor'
-             stop 1
-          endif
-       enddo
-    else
-       lower=1.0d-8
-       upper=1.0d0
-       if (geometric_series_sum(first_step,lower,n_terms).gt.total_span) then
-          write(*,*) '******* Could not fit compact attached-CSM radial grid'
-          stop 1
-       endif
-    endif
-
-    do iter=1,120
-       middle=0.5d0*(lower+upper)
-       span=geometric_series_sum(first_step,middle,n_terms)
-       if (span.lt.total_span) then
-          lower=middle
-       else
-          upper=middle
-       endif
-    enddo
-    growth=0.5d0*(lower+upper)
-  end function solve_growth_factor
-
 end module csm_profile_builders
 
 module csm_switch
 
   use parameters, only: outdir, profile_name, composition_profile_name, &
        csm, mass_scheme, csm_extension_zones, csm_blend_zones, csm_composition_preset, &
-       csm_surface_mix_zones, csm_wind_velocity_kms, csm_mdot_msun_per_yr
+       csm_surface_mix_zones, csm_wind_velocity_kms, csm_mdot_msun_per_yr, imax, restart_state_file
   use csm_shared, only: csm_profile_data, csm_composition_data, &
        csm_boundary_diagnostics, read_profile_file, read_composition_file, &
        validate_alignment, write_profile_file, write_composition_file, &
@@ -1502,6 +1084,8 @@ contains
     csm_generated_outer_radius_cm = diag%outer_radius_cm
     csm_generated_density_transition_zones = diag%density_transition_zones
     csm_generated_active = .true.
+    ! imax describes the initial ejecta; handoffs already include their new cells
+    if (len_trim(restart_state_file).eq.0) imax=imax+csm_extension_zones
   end subroutine prepare_csm_inputs
 
   subroutine reset_csm_state

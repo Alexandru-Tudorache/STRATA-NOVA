@@ -39,6 +39,7 @@ subroutine nickel_heating
      Ni_heating(:) = 0.0d0
      Ni_deposit_function(:) = 0.0d0
      Ni_total_luminosity = 0.0d0
+     Ni_energy_rate = 0.0d0
 
   else
 
@@ -196,7 +197,7 @@ subroutine nickel_heating
      Ni_heating(1:imax) = Ni_energy_rate*Ni_deposit_function(1:imax)
 
      Ni_total_luminosity = &
-          Ni_energy_rate*sum(Ni_deposit_function(1:imax)*delta_mass(1:imax))
+          Ni_energy_rate*sum(Ni_deposit_function(1:imax-1)*delta_mass(1:imax-1))
 
   end if
 

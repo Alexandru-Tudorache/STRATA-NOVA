@@ -2,9 +2,9 @@
 
 # STRATA-NOVA
 
-[Download v1.0.0](https://github.com/Alexandru-Tudorache/STRATA-NOVA/releases/download/v1.0.0/STRATA-NOVA-v1.0.0-minimal.zip) · [Guide](guides+papers/STRATA_NOVA_GUIDE.pdf) · [Citation](CITATION.cff) · [Notice](NOTICE.md) · [Third-party credits](THIRD_PARTY.md) · [Licence](LICENSE)
+[Releases](https://github.com/Alexandru-Tudorache/STRATA-NOVA/releases) · [Guide](guides+papers/STRATA_NOVA_GUIDE.pdf) · [Citation](CITATION.cff) · [Notice](NOTICE.md) · [Third-party credits](THIRD_PARTY.md) · [Licence](LICENSE)
 
-STRATA-NOVA models Type Ia supernova ejecta interacting with circumstellar
+STRATA-NOVA v1.1.0 models Type Ia supernova ejecta interacting with circumstellar
 material (CSM), using one-dimensional grey radiation hydrodynamics.
 It is derived from [SuperSNEC](https://github.com/cfremling/SuperSNEC) and
 [SNEC 1.01](https://stellarcollapse.org/index.php/SNEC.html).
@@ -12,6 +12,9 @@ It is derived from [SuperSNEC](https://github.com/cfremling/SuperSNEC) and
 You can run bare ejecta, attach a wind or constant-density shell, or follow
 several shell encounters in one staged calculation. Broadband magnitudes are
 approximate and use the code's grey treatment.
+
+Version 1.1.0 fixes CSM attachment, coupled energy updates and low-density
+opacity-table boundary handling. The guide figures use the corrected solver.
 
 ## Quick start
 
@@ -29,7 +32,7 @@ This runs N20 without CSM for one day. Results are saved in
 ```sh
 make portable   # build without CPU-specific flags
 make debug      # build with runtime checks
-make check      # check runner syntax and build
+make check      # check runner syntax, build and numerical accounting
 make clean      # remove build products
 ```
 
@@ -58,6 +61,11 @@ Unspecified settings come from `parameters`, or the file selected with
 `--base FILE`. Custom models, including W7, need matching `profile_name` and
 `comp_profile_name` paths. The Badenes wind has a fixed mass-loss history;
 `csm_mdot_msun_per_yr` sets the steady wind only.
+
+`imax` sets the initial ejecta resolution. Active CSM adds
+`csm_extension_zones` cells per attachment, preserving the evolved ejecta grid.
+Positive CSM temperatures initialise the added material before contact heating.
+Staged runs can use a nonpositive value for the attachment-temperature estimate.
 
 For a campaign, put one case per line in a text file, using `|` between settings:
 

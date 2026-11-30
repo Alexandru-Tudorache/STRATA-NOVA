@@ -30,15 +30,16 @@ end subroutine ideal_eos
 
 
 subroutine paczynski_eos(rhox,tempx,yex,abarx,px,ex,cs2x,dpdtx,dedtx, &
-    pradx,k,np)
+    pradx,k,np,keyerr)
 
   use blmod, only: free_electron_frac, ion_fractions, comp_details, comp, ncomps
   use parameters
   use physical_constants
   use eosmodule, only: xxip, ionization_energy
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   implicit none
 
-  integer :: np
+  integer :: np, keyerr, saha_status
   integer :: k(np)
   real*8 :: rhox(np),tempx(np),yex(np),abarx(np)
 
@@ -75,10 +76,21 @@ subroutine paczynski_eos(rhox,tempx,yex,abarx,px,ex,cs2x,dpdtx,dedtx, &
 !The degenerate electron gas is treated as 
 !in Paczynski B., ApJ, 267:315 (1983).
 
+  keyerr=0
   do i = 1, np
 
+    if (.not.all(ieee_is_finite([rhox(i),tempx(i),yex(i),abarx(i)])) .or. &
+         min(rhox(i),tempx(i),yex(i),abarx(i)).le.0.0d0) then
+       keyerr=k(i)
+       return
+    endif
+
     ! solve the ion populations before assembling the pressure and energy
-    call simple_saha(saha_ncomps,k(i),tempx(i),rhox(i),ne)
+    call simple_saha(saha_ncomps,k(i),tempx(i),rhox(i),ne,saha_status)
+    if (saha_status.ne.0) then
+       keyerr=k(i)
+       return
+    endif
 
 
     N = 1.0d0 / (mproton * abarx(i))
@@ -187,6 +199,11 @@ subroutine paczynski_eos(rhox,tempx,yex,abarx,px,ex,cs2x,dpdtx,dedtx, &
     cs2x(i) = Gamma1 * px(i) * invrhox
 
     free_electron_frac(k(i)) = ne * mproton / (yex(i) * rhox(i))
+    if (.not.all(ieee_is_finite([px(i),ex(i),cs2x(i),dpdtx(i),dedtx(i)])) .or. &
+         min(px(i),ex(i),cs2x(i)).lt.0.0d0 .or. dedtx(i).le.0.0d0) then
+       keyerr=k(i)
+       return
+    endif
 
   end do
 

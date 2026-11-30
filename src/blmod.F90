@@ -114,9 +114,7 @@ real*8, allocatable :: p_rad(:)                        ! radiation pressure
  real*8 :: cumulative_boundary_radiated_energy = 0.0d0
  real*8 :: energy_budget_reference = 0.0d0
  logical :: energy_budget_reference_set = .false.
- real*8 :: energy_audit_prev_ni_power = 0.0d0
  real*8 :: energy_audit_prev_rad_power = 0.0d0
- logical :: energy_audit_source_initialized = .false.
  integer :: Ni_contributes_five_percents
  real*8, allocatable :: photosphere_tracer(:)
 
@@ -152,10 +150,10 @@ real*8, allocatable :: p_rad(:)                        ! radiation pressure
 ! quantities related to the heating by radioactive Ni
  real*8, allocatable :: Ni_deposit_function(:)
  real*8, allocatable :: Ni_heating(:)
- real*8 :: Ni_total_luminosity
+ real*8 :: Ni_total_luminosity = 0.0d0
  real*8 :: time_Ni
  real*8 :: time_Ni_last_fired = -1.0d30
- real*8 :: Ni_energy_rate
+ real*8 :: Ni_energy_rate = 0.0d0
 
 ! quantities used for the calculations of the opacity (see opacity.F90)
  real*8, allocatable :: xxc(:), xxo(:)
@@ -312,7 +310,7 @@ module parameters
 
 !--------------------- Ni ray-tracing optimization --------------------
 
-  integer :: ni_raytrace_opt = 1             ! 0=original (inline kappa, linear search), 1=optimized (precomputed kappa, sequential hunt)
+  integer :: ni_raytrace_opt = 1             ! 0=original rays, 1=cached opacity and sequential search
   integer :: ni_ray_interp = 1               ! 1=linear interpolation in gamma-ray transport
 
 !--------------------- Output mode ------------------------------------

@@ -1,13 +1,14 @@
   ! iterate the ion populations and the free-electron density together
-subroutine simple_saha(ncomps_consider,k,tempx,rhox,ne)
+subroutine simple_saha(ncomps_consider,k,tempx,rhox,ne,status)
 
   use blmod, only: comp, comp_details, ncomps, zav, ion_fractions
   use parameters
   use physical_constants
   use eosmodule, only: xxip, stat_weight_p1_ratio
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   implicit none
 
-  integer :: k
+  integer :: k,status
   integer :: ncomps_consider
   real*8  :: tempx, rhox
 
@@ -34,26 +35,21 @@ subroutine simple_saha(ncomps_consider,k,tempx,rhox,ne)
   integer :: min_state
   integer :: max_state
   integer :: number_states
-  integer :: maxstates
   integer :: nsolve
 
 !------------------------------------------------------------------------------
 ! based on the work of Zaghloul et al., J. Phys. D: Appl. Phys. 33:977 (2000)
 ! here the state number 1 is neutral and the total number of states is Z+1
 
-  if(tempx.lt.0.0d0) then
-     write(*,*) 'temperature is negative', k
-     stop 1
-  end if
+  status=0
+  if (.not.all(ieee_is_finite([tempx,rhox])) .or. min(tempx,rhox).le.0.0d0) then
+     status=1
+     return
+  endif
 
   ne = 0.0d0
 
   nsolve = max(0, min(ncomps_consider, ncomps))
-  maxstates = 2
-  if(nsolve.gt.0) then
-     maxstates = int(maxval(comp_details(1:nsolve,2))) + 1
-  end if
-  maxstates = max(2, min(maxstates_cap, maxstates))
 
   ktinv = 1.0d0/(tempx*kboltz)
   coef = saha_coeff * tempx**(1.5d0)
@@ -65,14 +61,24 @@ subroutine simple_saha(ncomps_consider,k,tempx,rhox,ne)
      zion = comp_details(j,2)
      izion = int(zion)
      number_states = izion + 1
-     if(number_states.gt.maxstates) then
-        number_states = maxstates
-     end if
+     if (number_states.lt.1 .or. number_states.gt.maxstates_cap) then
+        write(*,'(A,F8.1)') 'unsupported ion charge in saha storage: ',zion
+        status=1
+        return
+     endif
+     ion_fractions(j,:,k)=0.0d0
      n_k = rhox*comp(k,j)/(comp_details(j,1)*mproton)
+     if (n_k.le.0.0d0) then
+        ion_fractions(j,:,k)=0.0d0
+        ion_fractions(j,1,k)=1.0d0
+        zav(j,k)=1.0d-6
+        cycle
+     endif
 
      if(j.le.nsolve.and.comp_details(j,2).gt.0.0d0) then
 
         zav_star = zav(j,k)
+        if (.not.ieee_is_finite(zav_star) .or. zav_star.le.0.0d0) zav_star=max(0.5d0*zion,1.0d-6)
 
         min_state = 1
         max_state = number_states
@@ -138,14 +144,18 @@ subroutine simple_saha(ncomps_consider,k,tempx,rhox,ne)
 
                 delta_zav = -function_x/function_deriv
                 zav_star = zav_star + delta_zav
+                if (.not.ieee_is_finite(zav_star) .or. zav_star.le.0.0d0) then
+                    status=1
+                    return
+                endif
 
                 if(zav_star.gt.zion) then
                     zav_star = 0.5d0*zion
                 end if
 
                 if(ie.gt.ITMAX) then
-                    write(6,*) "convergence problem in saha solver", k
-                    exit
+                    status=1
+                    return
                 endif
 
             end do
@@ -156,6 +166,11 @@ subroutine simple_saha(ncomps_consider,k,tempx,rhox,ne)
             end do
 
         end if
+        if (.not.all(ieee_is_finite(y(1:number_states))) .or. &
+             minval(y(1:number_states)).lt.-1.0d-12 .or. abs(sum(y(1:number_states))-1.0d0).gt.1.0d-6) then
+           status=1
+           return
+        endif
         do i = 1, number_states
             ion_fractions(j,i,k) = y(i)
         end do

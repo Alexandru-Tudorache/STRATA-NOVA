@@ -1,6 +1,6 @@
 subroutine grid
 
-  use blmod, only: mass, cmass, delta_mass, delta_cmass
+  use blmod, only: mass
   use parameters, only: imax, grid_mode
   use legacy_grid_pattern, only: build_legacy_mass_grid
   implicit none
@@ -22,7 +22,7 @@ subroutine grid
      stop 1
   endif
 
-  call finalize_differences()
+  call grid_differences
 
 contains
 
@@ -37,19 +37,21 @@ contains
     enddo
   end function normalize_mode
 
-  ! derive cell masses and staggered mass intervals from grid boundaries
-  subroutine finalize_differences()
-    integer :: i
-    do i=1,imax-1
-       cmass(i)=mass(i)+0.5d0*(mass(i+1)-mass(i))
-    enddo
-    cmass(imax)=mass(imax)+0.5d0*(mass(imax)-mass(imax-1))
-    do i=1,imax-1
-       delta_mass(i)=mass(i+1)-mass(i)
-       delta_cmass(i)=cmass(i+1)-cmass(i)
-    enddo
-    delta_mass(imax)=delta_mass(imax-1)
-    delta_cmass(imax)=delta_cmass(imax-1)
-  end subroutine finalize_differences
-
 end subroutine grid
+
+! keep the exterior ghost centre for the radiative boundary closure
+subroutine grid_differences
+  use blmod, only: mass, cmass, delta_mass, delta_cmass
+  use parameters, only: imax
+  implicit none
+  integer :: i
+  do i=1,imax-1
+     delta_mass(i)=mass(i+1)-mass(i)
+     if (delta_mass(i).le.0.0d0) error stop 'Non-positive hydro cell mass'
+     cmass(i)=mass(i)+0.5d0*delta_mass(i)
+  enddo
+  cmass(imax)=mass(imax)+0.5d0*delta_mass(imax-1)
+  delta_mass(imax)=delta_mass(imax-1)
+  delta_cmass(1:imax-1)=cmass(2:imax)-cmass(1:imax-1)
+  delta_cmass(imax)=delta_cmass(imax-1)
+end subroutine grid_differences

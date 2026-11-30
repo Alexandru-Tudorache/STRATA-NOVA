@@ -61,18 +61,23 @@ jobs:
                           'csm': '"active"', 'mass_scheme': '"' + scheme + '"',
                           'csm_mass_msun': shell_mass, 'csm_outer_radius_cm': '1d15',
                           'csm_temperature_k': '1d4', 'csm_extension_zones': '64',
+                          'csm_wind_velocity_kms': '200',
                           'csm_blend_zones': '1', 'tend': '1d-2'}, True)
-                      lines = (out / 'generated_csm/hydro_mapping_diagnostics.dat').read_text().splitlines()
+                      lines = (out / 'generated_csm/boundary_diagnostics.txt').read_text().splitlines()
                       diag = dict(line.split('=', 1) for line in lines if '=' in line)
                       diag = {k.strip(): v.strip() for k, v in diag.items()}
-                      assert float(diag['outer_radius_relative_error']) < 1e-12
-                      minimum_intervals = 16 if scheme == 'constant_density' else 24
-                      assert int(diag['csm_hydro_intervals']) >= minimum_intervals
-                      expected = float(shell_mass.replace('d', 'e')) * 1.98847e33
-                      assert abs(float(diag['mapped_csm_mass_g']) / expected - 1) < 1e-6
+                      rows = (out / 'generated_csm/wdprofile_generated.dat').read_text().splitlines()[1:]
+                      shell = [[float(x) for x in row.split()] for row in rows[-64:]]
+                      assert abs(shell[-1][2] / 1e15 - 1) < 1e-12
+                      assert all(b[2] > a[2] for a, b in zip(shell, shell[1:]))
+                      expected = float(shell_mass.replace('d', 'e'))
+                      assert abs(float(diag['csm_mass_msun']) / expected - 1) < 1e-6
+                      assert all(row[3] == 1e4 for row in shell)
                       expected_velocity = ('surface_comoving_unchanged' if scheme == 'continuous_mass'
-                                           else 'separated_physical_radius_linear')
-                      assert diag['velocity_transition_scheme'] == expected_velocity
+                                           else 'physical_ejecta_wind_jump')
+                      assert diag['velocity_smoothing_mode'] == expected_velocity
+                      velocity = float(diag['surface_velocity_cgs']) if scheme == 'continuous_mass' else 2e7
+                      assert all(abs(row[5] / velocity - 1) < 1e-6 for row in shell)
               run('step limit', {'ntmax': '1'}, False)
               run('overflow', {'ntmax': '9223372036854775808'}, False)
               run('invalid', {'dtmax': '100.0d0, 200.0d0'}, False)

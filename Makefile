@@ -18,6 +18,9 @@ debug:
 check:
 	bash -n run_campaign.sh
 	$(MAKE) -C src
+	$(MAKE) -C src check-numerics
+	$(MAKE) -C src check-viscosity
+	$(MAKE) -C src check-opacity
 
 clean:
 	$(MAKE) -C src clean

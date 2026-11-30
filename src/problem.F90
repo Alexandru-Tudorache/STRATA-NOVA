@@ -10,7 +10,7 @@ subroutine problem
   use physical_constants
   use startup_log, only: print_startup_separator
   use csm_switch, only: csm_generated_active, csm_progenitor_surface_radius_cm
-  use staged_state, only: restore_staged_state
+  use staged_state, only: restore_staged_state, attach_csm_contact
   implicit none
 
 
@@ -24,6 +24,15 @@ subroutine problem
 
   ntstart       = 0
   tstart        = 0.0d0
+  do_piston=.false.
+  do_bomb=.false.
+  if (initial_data.eq.'Piston_Explosion') then
+     bomb_tstart=0.0d0
+     bomb_tend=0.0d0
+  else if (initial_data.eq.'Thermal_Bomb') then
+     piston_tstart=0.0d0
+     piston_tend=0.0d0
+  endif
 
 
   if(eoskey.eq.1) then
@@ -68,6 +77,7 @@ subroutine problem
   ! read the initial hydrodynamic and composition state
   call read_profile(profile_name)
   call restore_staged_state(coast_restored)
+  if (csm_generated_active.and..not.coast_restored) call attach_csm_contact(imax-csm_extension_zones)
   call print_startup_separator
 
   if (coast_restored) then
@@ -95,7 +105,10 @@ subroutine problem
   ! measure the initial energy before setting an explosion source
   call conservation_compute_energies
 
-  if(initial_data.eq."Piston_Explosion") then
+  if (coast_restored) then
+     ! native handoffs are exported only after their explosion source finishes
+     write(*,'(A)') ' Completed explosion sources remain off at staged handoff.'
+  else if(initial_data.eq."Piston_Explosion") then
 
     if (expanded_input_detected) then
        do_piston = .false.

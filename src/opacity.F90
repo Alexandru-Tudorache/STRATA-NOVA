@@ -1,6 +1,6 @@
 subroutine opacity(rho_x,temp_x,kappa_x,kappa_table_x,dkappadt_x)
 
-  use blmod, only: logT, logR_op, opacity_floor
+  use blmod, only: logT, logR_op, logR_array, opacity_floor
   use parameters
   use physical_constants
   implicit none
@@ -29,7 +29,8 @@ subroutine opacity(rho_x,temp_x,kappa_x,kappa_table_x,dkappadt_x)
   R_op = rho_x(i)/(t6**3)
   logR_op(i) = log10(R_op)
   ! interpolate the tabulated opacity in log temperature and log r
-  call bicubic_interpolation(i,logR_op(i),logT(i),log_kappa,no_tabular_value)
+  ! keep low-r cells on their own table edge
+  call bicubic_interpolation(i,max(logR_op(i),logR_array(1)),logT(i),log_kappa,no_tabular_value)
   if (no_tabular_value.eq.0) then
      kappa_x(i) = 10.0d0**log_kappa
   else
@@ -43,7 +44,7 @@ subroutine opacity(rho_x,temp_x,kappa_x,kappa_table_x,dkappadt_x)
      logT(i) = log10(temp_for_opacity)
      R_op = rho_x(i)/(t6**3)
      logR_op(i) = log10(R_op)
-     call bicubic_interpolation(i,logR_op(i),logT(i),log_kappa,no_tabular_value)
+     call bicubic_interpolation(i,max(logR_op(i),logR_array(1)),logT(i),log_kappa,no_tabular_value)
      if (no_tabular_value.eq.0) then
         kappa_x(i) = 10.0d0**log_kappa
      else

@@ -15,8 +15,8 @@ subroutine analysis
   ! retain the exterior-ni validity diagnostic
   real*8 :: frac_ni_zone, dm_span, ni_zone_step, step_frac
 
-  ! the state is updated before the main clock advances
-  analysis_time = time + dtime
+  ! sample the accepted state at its current time
+  analysis_time = time
   ! trace the photosphere with opacity before the floor
   call optical_depth(rho(:), r(:), kappa_table(:), tau(:))
   do i=1,imax
@@ -45,7 +45,7 @@ subroutine analysis
   end if
 
   ! interpolate the photospheric state
-  if(photosphere_fell_on_the_center.eq.0) then
+  if(tau(1).ge.0.66d0) then
      if(index_photo.ge.imax) then
         mass_photo = mass(imax)
         vel_photo  = vel(imax)
@@ -66,7 +66,8 @@ subroutine analysis
   end if
 
   ! record photospheric validity and the temperature-floor fraction
-  photometry_valid = 1 - min(1,max(0,photosphere_fell_on_the_center))
+  photometry_valid=0
+  if (tau(1).ge.0.66d0) photometry_valid=1
   temperature_floor_fraction = dble(count(temp(1:imax-1).le. &
        evolution_temperature_floor_k*(1.0d0+1.0d-10)))/dble(max(1,imax-1))
 
@@ -148,7 +149,7 @@ subroutine analysis
 
   ! retain the first exterior-ni validity message
   if (shockpos_stop.eq.1 .and. Ni_contributes_five_percents.eq.0) then
-     if (photosphere_fell_on_the_center.eq.1 .or. index_photo.le.1) then
+     if (photometry_valid.eq.0.or.index_photo.le.1) then
         lum_photo=lum(1)
      else if (index_photo.ge.imax) then
         lum_photo=lum(imax)
@@ -162,9 +163,9 @@ subroutine analysis
            lum_photo=0.0d0
         endif
      endif
-     if(photosphere_fell_on_the_center.eq.0) then
+     if(photometry_valid.eq.1) then
         lum_observed = lum_photo + sum(Ni_energy_rate* &
-             Ni_deposit_function(index_photo:imax)*delta_mass(index_photo:imax))
+             Ni_deposit_function(index_photo:imax-1)*delta_mass(index_photo:imax-1))
 
         if (smooth_ni_luminosity .ge. 1 .and. index_photo .gt. 1) then
            ni_zone_step = Ni_energy_rate * &
@@ -183,7 +184,7 @@ subroutine analysis
         endif
      else
         lum_observed = lum(1) + &
-             sum(Ni_energy_rate*Ni_deposit_function(1:imax)*delta_mass(1:imax)) ! total deposited power
+             sum(Ni_heating(1:imax-1)*delta_mass(1:imax-1))
      end if
      if(lum_observed.ne.lum_observed .or. lum_observed.lt.0.0d0) lum_observed = max(lum_photo, 0.0d0)
 

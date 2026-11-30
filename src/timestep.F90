@@ -2,7 +2,7 @@ subroutine timestep
 
   use blmod, only: cs2, r, vel, dtime, dtime_p, nt, time, delta_time, &
                    shockpos, shockpos_stop, rho, temp, p, p_rad, lambda, &
-                   cfl_limit_zone, cfl_raw_min_dt, mass, delta_cmass, Q, cr, &
+                   cfl_limit_zone, cfl_raw_min_dt, mass, delta_mass, delta_cmass, Q, cr, &
                    do_piston, do_bomb, gravity_switch, expanded_input_detected
   use parameters
   use physical_constants
@@ -34,9 +34,10 @@ subroutine timestep
   logical :: in_ramp_window, use_eulerian_here
 
   real*8, parameter :: CSM_GEOM_MIN_WIDTH_FRAC = 5.0d-1
-  real*8 :: accel_pred(imax), vel_trial(imax)
+  real*8 :: accel_pred(imax), vel_trial(imax),qforce_trial(imax)
   real*8 :: geom_candidate_dt, geom_lo, geom_hi, geom_mid, geom_dtv
   real*8 :: accel_dt, accel_scale, accel_dp_matter, accel_dp_rad, accel_lambda
+  real*8 :: node_mass
   real*8 :: geom_ratio_min, geom_dr, geom_dr_trial
   integer :: geom_iter, geom_limit_zone
   logical :: geom_active, geom_valid
@@ -122,7 +123,8 @@ subroutine timestep
       current_mode = 'lagrangian'
     endif
 
-    delta_time(i) = (r(i+1) - r(i)) / signal
+    delta_time(i) = huge(1.0d0)
+    if (signal.gt.0.0d0) delta_time(i) = (r(i+1) - r(i)) / signal
     dtime = min(dtime, delta_time(i))
     if (delta_time(i).lt.raw_min_dt) then
        raw_min_dt = delta_time(i)
@@ -152,7 +154,7 @@ subroutine timestep
 
   ! limit timestep growth between accepted updates
   growth_limited = (dt_growth_factor*dtime_p.lt.dtime)
-  if (expanded_input_detected .and. shockpos_stop.eq.1) then
+  if (expanded_input_detected .and. shockpos_stop.eq.1 .and. nt.le.1) then
      growth_limited = .false.
   else
      dtime = min(dt_growth_factor*dtime_p,dtime)
@@ -172,17 +174,12 @@ subroutine timestep
   if (geom_active .and. dtime.gt.0.0d0) then
      accel_pred(:) = 0.0d0
      do i=2,imax
+        node_mass=delta_cmass(i-1)
+        if (i.eq.imax) node_mass=0.5d0*delta_mass(imax-1)
         if (radiation) then
-           if (trim(adjustl(csm)).eq.'active' .and. &
-                trim(adjustl(mass_scheme)).eq.'constant_density') then
-              accel_dp_matter=p(i)-p(i-1)
-              accel_dp_rad=0.0d0
-              accel_lambda=0.0d0
-           else
-              accel_dp_matter=(p(i)-p_rad(i))-(p(i-1)-p_rad(i-1))
-              accel_dp_rad=p_rad(i)-p_rad(i-1)
-              accel_lambda=max(0.0d0,min(1.0d0,lambda(i)))
-           endif
+           accel_dp_matter=(p(i)-p_rad(i))-(p(i-1)-p_rad(i-1))
+           accel_dp_rad=p_rad(i)-p_rad(i-1)
+           accel_lambda=max(0.0d0,min(1.0d0,lambda(i)))
         else
            accel_dp_matter=p(i)-p(i-1)
            accel_dp_rad=0.0d0
@@ -191,11 +188,12 @@ subroutine timestep
         accel_pred(i) = &
              - ggrav*mass(i) / r(i)**2 * gravity_switch &
              - 4.0d0*pi*r(i)**2 * &
-               (accel_dp_matter+accel_lambda*accel_dp_rad) / delta_cmass(i-1) &
-             - 4.0d0*pi * (cr(i)**2*Q(i)-cr(i-1)**2*Q(i-1)) / delta_cmass(i-1)
+               (accel_dp_matter+accel_lambda*accel_dp_rad) / node_mass
+        if (.not.radiation) accel_pred(i)=accel_pred(i) - &
+             4.0d0*pi*(cr(i)**2*Q(i)-cr(i-1)**2*Q(i-1))/node_mass
      enddo
      if (do_piston .and. time.ge.piston_tstart .and. time.le.piston_tend) then
-        accel_pred(1:2) = 0.0d0
+        accel_pred(1) = 0.0d0
      endif
 
      accel_dt=dtime
@@ -225,11 +223,12 @@ subroutine timestep
      endif
   endif
 
-  ! enforce the configured minimum and maximum timestep
+  ! never enlarge a timestep beyond the stability limit
   before_bounds_dt = dtime
   dtmin_limited = (before_bounds_dt.lt.dtmin)
-  dtmax_limited = (max(before_bounds_dt,dtmin).gt.dtmax)
-  dtime = min(max(dtime,dtmin),dtmax)
+  dtmax_limited = (before_bounds_dt.gt.dtmax)
+  if (dtmin_limited) error stop 'stability requires a timestep below dtmin'
+  dtime = min(dtime,dtmax)
 
   if (grid_debug.ge.1) call write_timestep_cfl_diag
 
@@ -243,17 +242,36 @@ contains
     real*8, intent(out) :: ratio_min
     integer, intent(out) :: limit_zone
     integer :: j
+    logical :: viscosity_ok
 
-    geom_dtv = 0.5d0*(dt_try+dtime_p)
+    if (radiation) then
+       geom_dtv = dt_try
+    else
+       geom_dtv = 0.5d0*(dt_try+dtime_p)
+    endif
     vel_trial(:) = vel(:) + geom_dtv*accel_pred(:)
     if (do_piston .and. time.ge.piston_tstart .and. time.le.piston_tend) then
-       vel_trial(1) = piston_vel
-       vel_trial(2) = piston_vel
+       if (radiation) then
+          vel_trial(1)=piston_vel
+       else
+          vel_trial(1)=piston_vel
+       endif
     endif
     if (do_piston.and.time.ge.piston_tend) then
        vel_trial(1)=0.0d0
     else if (do_bomb) then
        vel_trial(1)=0.0d0
+    endif
+
+    if (radiation) then
+       call implicit_artificial_viscosity(vel,vel_trial,dt_try,qforce_trial,viscosity_ok)
+       if (.not.viscosity_ok) then
+          ok=.false.
+          ratio_min=-huge(1.0d0)
+          limit_zone=1
+          return
+       endif
+       vel_trial=0.5d0*(vel+vel_trial)
     endif
 
     ratio_min = huge(1.0d0)

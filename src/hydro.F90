@@ -3,16 +3,17 @@ subroutine hydro
   use blmod
   use parameters
   use physical_constants
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   implicit none
 
   integer :: i,ie,j,m
   integer :: keytemp,keyerr
   real*8 :: dtv
   logical, save :: eos_debug_dumped = .false.
-  real*8 :: denom, shell_volume, rho_candidate
+  real*8 :: denom, shell_volume, rho_candidate, node_mass
 
   real*8 :: function_star
-  real*8 :: function_deriv
+  real*8 :: function_deriv, pdv, deposited, processed_energy, residual_tolerance
   real*8 :: delta_temp(imax)
 
   real*8 :: delta_max
@@ -33,6 +34,7 @@ subroutine hydro
   r_p(:)   = r(:)
   cr_p(:)  = cr(:)
   eps_p(:) = eps(:)
+  p_p(:)   = p(:)
 
   if(do_piston .and. time.ge.piston_tstart .and. time.le.piston_tend) then
         vel(1) = piston_vel
@@ -41,13 +43,15 @@ subroutine hydro
 
   ! update velocity from gravity, pressure and artificial viscosity
   do i=2,imax
+    node_mass=delta_cmass(i-1)
+    if (i.eq.imax) node_mass=0.5d0*delta_mass(imax-1)
     vel(i) = vel_p(i) &
 
      - dtv * ggrav*mass(i) / r(i)**2 *gravity_switch   &
 
-     - dtv * 4.0d0*pi*r(i)**2 * (p(i) - p(i-1)) / delta_cmass(i-1)   &
+     - dtv * 4.0d0*pi*r(i)**2 * (p(i) - p(i-1)) / node_mass   &
 
-     - dtv * 4.0d0*pi * (cr(i)**2 * Q(i) - cr(i-1)**2 * Q(i-1))/delta_cmass(i-1)
+     - dtv * 4.0d0*pi * (cr(i)**2 * Q(i) - cr(i-1)**2 * Q(i-1))/node_mass
 
     if (vel(i).ne.vel(i)) then
        scratch_step=.true.
@@ -151,6 +155,13 @@ subroutine hydro
              abar(1:imax-1),p_temp(1:imax-1),eps_temp(1:imax-1), &
              cs2(1:imax-1), dpdt(1:imax-1), dedt(1:imax-1), &
              entropy(1:imax-1),p_rad(1:imax-1),keyerr,keytemp,eoskey)
+    if (keyerr.ne.0) then
+       scratch_step=.true.
+       diag_scratch_reason=6
+       diag_scratch_status=keyerr
+       diag_scratch_location=keyerr
+       return
+    endif
 
     delta_max = 0
 
@@ -226,6 +237,30 @@ subroutine hydro
            abar(1:imax-1),p(1:imax-1),eps(1:imax-1), &
            cs2(1:imax-1), dpdt(1:imax-1), dedt(1:imax-1), &
            entropy(1:imax-1),p_rad(1:imax-1),keyerr,keytemp,eoskey)
+  if (keyerr.ne.0) then
+     scratch_step=.true.
+     diag_scratch_reason=6
+     diag_scratch_status=keyerr
+     diag_scratch_location=keyerr
+     return
+  endif
+
+  ! a floor-clamped temperature must still satisfy the energy equation
+  do i=1,imax-1
+     pdv=0.5d0*(p(i)+p_p(i))*(1.0d0/rho(i)-1.0d0/rho_p(i))
+     deposited=dtime*(bomb_heating(i)+Ni_heating(i))
+     function_star=eps(i)-eps_p(i)+pdv-deposited-Qterm(i)
+     processed_energy=abs(eps(i)-eps_p(i))+abs(pdv)+abs(deposited)+abs(Qterm(i))
+     residual_tolerance=epstol_hydro*processed_energy+ &
+          64.0d0*epsilon(1.0d0)*max(abs(eps(i)),abs(eps_p(i)),1.0d0)
+     if (.not.ieee_is_finite(function_star).or.abs(function_star).gt.residual_tolerance) then
+        scratch_step=.true.
+        diag_scratch_reason=2
+        diag_scratch_status=1
+        diag_scratch_location=i
+        return
+     endif
+  enddo
 
   ! set the passive exterior state and zero outer pressure
   temp(imax) = 0.0d0
