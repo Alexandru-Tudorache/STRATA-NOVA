@@ -9,6 +9,10 @@ program check_implicit_viscosity
   real*8 :: residual(4), force(5), midpoint(5)
   logical :: ok
 
+  ! check hydrodynamical quantities after evolution loop
+  ! ensures that momentum is conserved. Of course, kinetic energy is not conserved in a supernova, but momentum is, even with such a 
+  ! violent explosion
+
   imax=5
   allocate(Q(5),cr(5),delta_mass(5),delta_cmass(4))
   cr=[1.0d0,2.0d0,3.0d0,4.0d0,5.0d0]
@@ -55,11 +59,7 @@ program check_implicit_viscosity
   print '(a,3es15.6)', 'high dt: momentum error, energy error, force residual = ', &
        momentum_after-momentum_before,kinetic_after-kinetic_before+heat,maxval(abs(residual))
 
-  ! The first solve makes every old-compressive face expansive. Removing all
-  ! faces must restore the original pressure/gravity trial, not the first solve.
-  ! Removal is one-way: a face that recompresses after later removals stays off.
-  ! This bounded frozen-coefficient update is dissipative, not a full nonlinear
-  ! complementarity solve, and does not create viscosity on newly shocked faces.
+  ! compression handling; any deviations in momentum or other hydrodynamic quantities need to be handled accordingly
   trial=[0.0d0,1.0d0,2.0d0,3.0d0,4.0d0]
   before=trial
   call implicit_artificial_viscosity(old,trial,dt,qforce,ok)
@@ -71,7 +71,7 @@ program check_implicit_viscosity
   call implicit_artificial_viscosity(old,trial,dt,qforce,ok)
   call require(.not.ok.and.all(trial.eq.before),'nonfinite failure preserves trial')
 
-  ! Smallest grid checks DGTSV N=1 and the nonzero fixed inner-node RHS term.
+  ! grid cheks for RHS term
   deallocate(Q,cr,delta_mass,delta_cmass)
   imax=2
   allocate(Q(2),cr(2),delta_mass(2),delta_cmass(1))

@@ -1,4 +1,4 @@
-program opacity_edge_check
+program opacity_edge_check ! check edges of opacity tables for consistency and fidelity
  use blmod, only: logT, logR_op, logR_array, logT_array, opacity_floor, opacity_tables, &
       op_rows, op_cols, tpoints, rpoints
  use parameters, only: imax
@@ -16,6 +16,7 @@ program opacity_edge_check
  logR_array=[-8d0,-6d0,-4d0,-2d0]
  op_rows(:,1)=1; op_rows(:,2)=4
  op_cols(:,1)=1; op_cols(:,2)=8
+
  do l=1,4
   do j=1,4
    do i=1,8
@@ -23,11 +24,14 @@ program opacity_edge_check
    enddo
   enddo
  enddo
+
  opacity_floor=1d-8
  temperature=[1d4,1d4,1d4,0d0]
  expected_logr=[-7.5d0,-8d0-1d-7,-12d0]
  density(1:3)=10d0**expected_logr*1d-6
  density(4)=1d-30
+
+ ! checks start here
  call opacity(density,temperature,opacity_value,table_value,derivative)
  call require(all(ieee_is_finite(opacity_value)),'finite edge values')
  call require(maxval(abs(logR_op(1:3)-expected_logr)).lt.1d-12,'physical log r retained')
@@ -49,11 +53,12 @@ program opacity_edge_check
  call require(opacity_value(2).eq.opacity_value(1),'other missing coverage fallback retained')
  print '(a,es15.6)', 'PASS: finite, local composition, physical log r, unchanged other fallback; edge jump = ', &
        above/below-1d0
+
 contains
  subroutine require(condition,label)
  logical,intent(in) :: condition
  character(*),intent(in) :: label
- if (.not.condition) then
+ if (.not.condition) then ! stop if anything goes wrong
   print *, 'FAIL: '//label
   error stop 1
  endif

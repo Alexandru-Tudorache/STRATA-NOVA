@@ -88,6 +88,7 @@ program numerical_checks
      enddo
   enddo
   print '(A)', 'numerical accounting, frozen flux, ion populations and flux derivatives: passed'
+  
 contains
   real*8 function face_flux(left,right) result(value)
     real*8, intent(in) :: left,right
@@ -99,11 +100,13 @@ contains
     limiter=(6d0+3d0*ratio)/(6d0+3d0*ratio+ratio**2)
     value=-(4d0*pi*rf**2)**2*a_rad*clite*inverse_opacity*limiter*gradient/(3d0*dm)
   end function
+
   subroutine clear_budget
     cumulative_ni_deposited_energy=0d0
     cumulative_boundary_radiated_energy=0d0
     cumulative_boundary_work_energy=0d0
   end subroutine
+
   subroutine close_to(actual,wanted)
     real*8, intent(in) :: actual,wanted
     if (.not.abs(actual-wanted).le.1d-12*max(abs(wanted),1d0)) then
