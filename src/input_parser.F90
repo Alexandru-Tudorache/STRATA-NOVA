@@ -97,7 +97,7 @@ subroutine input_parser
      call get_integer_parameter('csm_extension_zones',csm_extension_zones,.true.)
      if (csm_extension_zones.eq.-666) csm_extension_zones=48
      call get_integer_parameter('csm_blend_zones',csm_blend_zones,.true.)
-     if (csm_blend_zones.eq.-666) csm_blend_zones=8
+     if (csm_blend_zones.eq.-666) csm_blend_zones=0
      call get_string_parameter('csm_composition_preset',csm_composition_preset,.true.)
      if (len_trim(csm_composition_preset).eq.0 .or. &
           trim(adjustl(csm_composition_preset)).eq.'NOTTHERE') then
@@ -114,8 +114,8 @@ subroutine input_parser
         write(*,*) '******* csm_extension_zones must be >= 2'
         stop 1
      endif
-     if (csm_blend_zones.lt.1 .or. csm_blend_zones.ge.csm_extension_zones) then
-        write(*,*) '******* csm_blend_zones must lie in [1,csm_extension_zones-1]'
+     if (csm_blend_zones.lt.0 .or. csm_blend_zones.ge.csm_extension_zones) then
+        write(*,*) '******* csm_blend_zones must lie in [0,csm_extension_zones-1]'
         stop 1
      endif
      if ((trim(mass_scheme).eq.'continuous_mass' .or. trim(mass_scheme).eq.'constant_density') .and. &

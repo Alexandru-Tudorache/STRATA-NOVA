@@ -206,7 +206,7 @@ module parameters
   real*8 :: csm_mdot_msun_per_yr = -1.0d0
   real*8 :: csm_temperature_k = 1.0d4
   integer :: csm_extension_zones = 320
-  integer :: csm_blend_zones = 24
+  integer :: csm_blend_zones = 0
   character(len=32) :: csm_composition_preset = 'solar'
   integer :: csm_surface_mix_zones = 32
 

@@ -1,4 +1,4 @@
-.PHONY: all clean snec FORCE check-numerics check-viscosity check-opacity
+.PHONY: all clean snec FORCE check-numerics check-viscosity check-opacity check-csm
 
 include ../make.inc
 
@@ -70,6 +70,12 @@ check-opacity: blmod.o $(OBJECTS)
 	@set -e; check_bin=$$(mktemp /tmp/strata-opacity.XXXXXX); \
 	trap 'rm -f "$$check_bin"' EXIT; \
 	$(F90) $(F90FLAGS) -I. checks/opacity_edge.F90 blmod.o $(filter-out snec.o,$(OBJECTS)) $(LIBS) -o "$$check_bin"; \
+	"$$check_bin"
+
+check-csm: blmod.o csm_switch.o filesystem_utils.o saha_tables.o
+	@set -e; check_bin=$$(mktemp /tmp/strata-csm.XXXXXX); \
+	trap 'rm -f "$$check_bin"' EXIT; \
+	$(F90) $(F90FLAGS) -I. checks/csm_controls.F90 blmod.o csm_switch.o filesystem_utils.o saha_tables.o -o "$$check_bin"; \
 	"$$check_bin"
 
 # Rebuild when the selected compiler or flags change, including after debug builds.

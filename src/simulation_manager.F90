@@ -251,7 +251,7 @@ contains
     call manager_get_integer(parameter_path,'output_mode',inherited_output_mode,0)
     call manager_get_double(parameter_path,'dtmax',inherited_dtmax,300.0d0)
     call manager_get_integer(parameter_path,'csm_extension_zones',inherited_extension_zones,48)
-    call manager_get_integer(parameter_path,'csm_blend_zones',inherited_blend_zones,8)
+    call manager_get_integer(parameter_path,'csm_blend_zones',inherited_blend_zones,0)
     call manager_get_integer(parameter_path,'staged_equal_arrival_time',staged_equal_arrival,1)
     call manager_get_integer(parameter_path,'staged_observer_nmu',staged_observer_nmu,32)
 
@@ -465,7 +465,7 @@ contains
              stop 1
           endif
        endif
-       if (extension_zones(i).lt.2 .or. blend_zones(i).lt.1 .or. &
+       if (extension_zones(i).lt.2 .or. blend_zones(i).lt.0 .or. &
             blend_zones(i).ge.extension_zones(i)) then
           write(*,*) '******* Invalid extension/blend zones for shell ',i
           stop 1

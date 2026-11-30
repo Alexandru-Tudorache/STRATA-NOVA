@@ -35,6 +35,7 @@ module csm_shared
   type :: csm_boundary_diagnostics
      real*8 :: mass_loss_rate = 0.0d0
      integer :: extension_zones = 0
+     integer :: contact_refinement_zones = 0
      real*8 :: attachment_radius_cm = 0.0d0
      real*8 :: outer_radius_cm = 0.0d0
      real*8 :: csm_mass_msun = 0.0d0
@@ -363,6 +364,7 @@ contains
     write(u,'(A,A)') 'csm_mix = ', trim(mix_summary)
     write(u,'(A,ES14.6)') 'mass_loss_rate_msun_per_yr = ', diag%mass_loss_rate
     write(u,'(A,I8)') 'extension_zones = ', diag%extension_zones
+    write(u,'(A,I8)') 'contact_refinement_zones = ', diag%contact_refinement_zones
     write(u,'(A,ES14.6)') 'attachment_radius_cm = ', diag%attachment_radius_cm
     write(u,'(A,ES14.6)') 'outer_radius_cm = ', diag%outer_radius_cm
     write(u,'(A,ES14.6)') 'csm_mass_msun = ', diag%csm_mass_msun
@@ -526,7 +528,7 @@ module csm_profile_builders
   use csm_shared
   use parameters, only: mass_scheme, csm_mass_msun, csm_outer_radius_cm, &
        csm_wind_velocity_kms, csm_temperature_k, csm_mdot_msun_per_yr, &
-       csm_extension_zones
+       csm_extension_zones, csm_blend_zones
   implicit none
 
   real*8, parameter :: wind_history_rise_end_yr=5.0d4
@@ -624,6 +626,7 @@ contains
        diag%mass_loss_rate = 0.0d0
     endif
     diag%extension_zones = n_new
+    diag%contact_refinement_zones = csm_blend_zones
     diag%attachment_radius_cm = surface_radius
     diag%outer_radius_cm = csm_outer_radius_cm
     diag%csm_mass_msun = (new_mass(n_new)-surface_mass)/msun_cgs
@@ -924,16 +927,25 @@ contains
   end subroutine fill_wind_density
 
 
-  ! refine the contact as the requested csm resolution increases
+  ! concentrate inner cells without changing the density law
   subroutine build_wind_radii(surface_radius,outer_radius,n_terms,radii)
     real*8, intent(in) :: surface_radius,outer_radius
     integer, intent(in) :: n_terms
     real*8, intent(out) :: radii(n_terms)
     integer :: i
+    real*8 :: fraction, q
     if (surface_radius.le.0.0d0 .or. outer_radius.le.surface_radius) &
          error stop 'Invalid attached-CSM radial range'
+    if (n_terms.lt.2 .or. csm_blend_zones.lt.0 .or. csm_blend_zones.ge.n_terms) &
+         error stop 'Require 0 <= csm_blend_zones < csm_extension_zones'
     do i=1,n_terms
-       radii(i)=surface_radius*exp(log(outer_radius/surface_radius)*dble(i)/dble(n_terms))
+       if (i.le.csm_blend_zones) then
+          q=dble(i)/dble(csm_blend_zones+1)
+          fraction=(dble(i)-0.5d0*dble(csm_blend_zones+1)*q*(1.0d0-q)**2)/dble(n_terms)
+          radii(i)=surface_radius*exp(log(outer_radius/surface_radius)*fraction)
+       else
+          radii(i)=surface_radius*exp(log(outer_radius/surface_radius)*dble(i)/dble(n_terms))
+       endif
     enddo
     radii(n_terms)=outer_radius
     if (radii(1).le.surface_radius) error stop 'Unresolved first CSM interval'
@@ -1042,8 +1054,8 @@ contains
        write(*,*) '******* csm_extension_zones must be > 0'
        stop 1
     endif
-    if (csm_blend_zones.lt.0) then
-       write(*,*) '******* csm_blend_zones must be >= 0'
+    if (csm_blend_zones.lt.0.or.csm_blend_zones.ge.csm_extension_zones) then
+       write(*,*) '******* Require 0 <= csm_blend_zones < csm_extension_zones'
        stop 1
     endif
     if (csm_surface_mix_zones.le.0) then
@@ -1125,6 +1137,7 @@ contains
     write(u,'(A,ES14.6)') 'CSM mass (Msun) = ', diag%csm_mass_msun
     write(u,'(A,ES14.6)') 'Surface mass (g) = ', diag%surface_mass_g
     write(u,'(A,A)') 'Density smoothing = ', trim(diag%density_smoothing_mode)
+    write(u,'(A,I8)') 'CSM contact refinement zones = ', diag%contact_refinement_zones
     if (trim(adjustl(mass_scheme)).eq.'non_constant_mass_loss' .or. &
          trim(adjustl(mass_scheme)).eq.'constant_mass_loss') then
        write(u,'(A,ES14.6)') 'CSM wind velocity (km/s) = ', csm_wind_velocity_kms

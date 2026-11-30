@@ -64,8 +64,24 @@ Unspecified settings come from `parameters`, or the file selected with
 
 `imax` sets the initial ejecta resolution. Active CSM adds
 `csm_extension_zones` cells per attachment, preserving the evolved ejecta grid.
-Positive CSM temperatures initialise the added material before contact heating.
-Staged runs can use a nonpositive value for the attachment-temperature estimate.
+For every density type, `csm_blend_zones` concentrates the inner CSM grid without
+smoothing density or velocity. Use `0` for the original logarithmic grid, or
+`1` to `csm_extension_zones-1` for concentration. More resolution can require
+smaller timesteps. Effective settings are saved in `generated_csm/boundary_diagnostics.txt`.
+
+| CSM type | Sets its mass | Initial velocity |
+|---|---|---|
+| `constant_density` | `csm_mass_msun` | `csm_wind_velocity_kms` |
+| `continuous_mass` ($r^{-3}$) | `csm_mass_msun` | Co-moves with the ejecta surface |
+| `constant_mass_loss` ($r^{-2}$) | Rate, wind speed and radial extent | `csm_wind_velocity_kms` |
+| `non_constant_mass_loss` | Badenes history, wind speed and radial extent | `csm_wind_velocity_kms` |
+
+Positive `csm_temperature_k` values initialise every CSM type before contact
+heating. Staged runs can use a nonpositive value for the attachment-temperature
+estimate. `csm_composition_preset` applies to all types; `csm_surface_mix_zones`
+sets the averaging window only for `wd_surface_mean`. Single runs use
+`csm_outer_radius_cm`; staged runs use shell radii and widths, with
+`staged_shell_masses_msun` replacing `csm_mass_msun` for the two direct-mass types.
 
 For a campaign, put one case per line in a text file, using `|` between settings:
 

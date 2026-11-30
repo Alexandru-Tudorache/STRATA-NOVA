@@ -21,6 +21,7 @@ check:
 	$(MAKE) -C src check-numerics
 	$(MAKE) -C src check-viscosity
 	$(MAKE) -C src check-opacity
+	$(MAKE) -C src check-csm
 
 clean:
 	$(MAKE) -C src clean
