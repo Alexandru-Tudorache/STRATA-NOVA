@@ -18,7 +18,6 @@ csm_surface_mix_zones = 30
 simulation_mode = "single"
 staged_workdir = "csm"
 staged_n_shells = 1
-staged_final_day = 16.0d0
 staged_equal_arrival_time = 1
 staged_observer_nmu = 32
 staged_shell_inner_radii_cm = 6.0d14

@@ -58,7 +58,6 @@ simulation_mode = "staged_pipeline"
 
 staged_workdir = "campaign_runs/guide"
 staged_n_shells = 1
-staged_final_day = 16.0d0
 staged_equal_arrival_time = 1
 staged_observer_nmu = 32
 
@@ -88,7 +87,7 @@ bomb_start_point    = 1
 
 imax                = 1000
 
-grid_mode           	   = "legacy_native"
+grid_mode               = "legacy_native"
 grid_update_interval_days  = 0.1d0
 
 mass_excision       = 0
@@ -111,7 +110,7 @@ Ni_mix_fraction            = 0.50d0
 Ni_mix_component2_fraction = 0.30d0
 Ni_mix_component2_extent   = 0.50d0
 Ni_mix_kernel              = 1
-Ni_by_hand 	    	   = 0
+Ni_by_hand          = 0
 
 Ni_period            = 1.0d4
 Ni_period_max        = 5.456d5

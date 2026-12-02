@@ -32,7 +32,7 @@ This runs N20 without CSM for one day. Results are saved in
 ```sh
 make portable   # build without CPU-specific flags
 make debug      # build with runtime checks
-make check      # check runner syntax, build and numerical accounting
+make check      # check numerics and short single/staged runs (Python 3)
 make clean      # remove build products
 ```
 
@@ -61,6 +61,13 @@ Unspecified settings come from `parameters`, or the file selected with
 `--base FILE`. Custom models, including W7, need matching `profile_name` and
 `comp_profile_name` paths. The Badenes wind has a fixed mass-loss history;
 `csm_mdot_msun_per_yr` sets the steady wind only.
+
+`tend` sets the elapsed run duration in seconds for both single and staged modes.
+For example, `tend=2.592d6` runs for 30 days. Staged output times include the
+initial model age. Use the same explicit `initial_model_age_s` when comparing
+imported ejecta between modes; staged mode infers it from the profile when zero.
+The first staged shell must start beyond the input ejecta surface; the
+manager evolves the ejecta to that radius before attaching the CSM.
 
 `imax` sets the initial ejecta resolution. Active CSM adds
 `csm_extension_zones` cells per attachment, preserving the evolved ejecta grid.

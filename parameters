@@ -1,6 +1,7 @@
 #____________LAUNCH_____________
 
-outdir             = "outdir"
+outdir = "csm"
+staged_workdir = "csm"
 
 #___________PROFILE_____________ ! Comment out which profiles you don't want to use
 
@@ -27,14 +28,14 @@ comp_profile_name   = "profiles/ddt_cases/wdcomp_ddt_2013_n100.dat"
 ! constant_density uses a finite uniform shell with fixed mass
 
 csm                    = "active"
-mass_scheme            = "non_constant_mass_loss"
+mass_scheme            = "constant_mass_loss"
 
 csm_outer_radius_cm    = 1.0d16 
 
 csm_mass_msun          = 3.0d-4 
-csm_mdot_msun_per_yr   = 5.0d-6 
-csm_wind_velocity_kms  = 2.0d2 
-csm_temperature_k      = -1.0d0 
+csm_mdot_msun_per_yr   = 5.0d-4
+csm_wind_velocity_kms  = 1.0d2
+csm_temperature_k = 1.0d3
 csm_extension_zones    = 320
 csm_blend_zones        = 0 ! inner grid concentration; 0 keeps logarithmic spacing
 csm_composition_preset = "solar"
@@ -48,25 +49,23 @@ csm_surface_mix_zones  = 30
 !   "staged_pipeline" -> requires csm="active"; sequential finite-shell encounters with automatic
 !                        outdir handoffs between fresh STRATA-NOVA processes
 !
-! The staged manager INHERITS the normal controls later in this file:
+! The staged manager inherits the normal controls later in this file:
 !   imax, Ni_quad_npoints, dtmax, output_mode, all dtout* cadences,
 !   csm_extension_zones and csm_blend_zones
 
-simulation_mode = "staged_pipeline"
+simulation_mode = "single"
 
 ! ---------------- Staged-pipeline controls (multiple shell) ----------------
 
-staged_workdir = "csm"
 staged_n_shells = 1
-staged_final_day = 16.0d0
 staged_equal_arrival_time = 1
 staged_observer_nmu = 32
 
 ! ---------------- Per-shell arrays ----------------
 
-staged_shell_inner_radii_cm   = 6.0d14 ! Physical radius of the first shell
+staged_shell_inner_radii_cm   = 1.0d14 ! just beyond the original ejecta surface
 staged_shell_masses_msun      = 5.0d-6 ! Direct-mass modes only
-staged_shell_widths_cm        = 1.5d14 ! R_outer = live R_attach + width
+staged_shell_widths_cm        = 1.0d16 
 
 #__________EXPLOSION_____________
 
@@ -99,7 +98,7 @@ mass_excised        = 0.01d0
 radiation           = 1
 eoskey              = 2
 Ni_switch           = 1
-initial_model_age_s = 0.0d0 ! Age of model start
+initial_model_age_s = 1.4713990553049976d4 ! age of the imported n100 profile
 Ni_mass             = 0.5
 
 ! Ni Kernel options:
@@ -166,7 +165,8 @@ dtout_scalar        = 1.0d2
 
 ! EXTENDED RUN:
 
-tend                = 1.382d6
+! tend                = 1.382d6
+tend = 2.592d6 ! 30 elapsed days in either mode
 
 dtout               = 1.0d2
 dtout_mid           = 1.0d3

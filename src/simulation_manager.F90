@@ -168,7 +168,7 @@ contains
     integer :: inherited_imax, inherited_ni_quad, inherited_output_mode
     integer :: inherited_extension_zones, inherited_blend_zones
     integer :: staged_equal_arrival, staged_observer_nmu
-    real*8 :: staged_final_day, inherited_dtmax, inherited_csm_mdot
+    real*8 :: run_duration_s, inherited_dtmax, inherited_csm_mdot
     real*8 :: inherited_csm_velocity, inherited_csm_temperature
     real*8 :: initial_age_s, final_s, current_abs_s, shell_start_s
     real*8 :: shell_end_s, radius_attach, shell_temp, initial_radius, initial_velocity
@@ -241,9 +241,9 @@ contains
        stop 1
     endif
 
-    call manager_get_double(parameter_path,'staged_final_day',staged_final_day,-1.0d0)
-    if (staged_final_day.le.0.0d0) then
-       write(*,*) '******* staged_final_day must be > 0'
+    call manager_get_double(parameter_path,'tend',run_duration_s,-1.0d0)
+    if (.not.ieee_is_finite(run_duration_s) .or. run_duration_s.le.0.0d0) then
+       write(*,*) '******* tend must be finite and > 0 (elapsed seconds)'
        stop 1
     endif
     call manager_get_integer(parameter_path,'imax',inherited_imax,100)
@@ -266,7 +266,7 @@ contains
     call manager_get_double(parameter_path,'initial_model_age_s',initial_age_s,0.0d0)
     if (initial_age_s.lt.0.0d0) error stop 'Initial model age must be nonnegative'
     if (initial_age_s.eq.0.0d0) call infer_homologous_age(trim(base_profile),initial_age_s)
-    final_s = staged_final_day*day_seconds
+    final_s = initial_age_s+run_duration_s
     call read_profile_surface(trim(base_profile),initial_radius,initial_velocity)
     if (shell_inner_radii(1).le.initial_radius) then
        write(*,*) '******* First shell radius must exceed the starting ejecta radius'
@@ -293,7 +293,7 @@ contains
     call print_startup_separator
     write(*,'(A)') ' Native staged simulation manager'
     write(*,'(A,I0,A,F9.4,A,F9.4,A)') ' Shells: ',n_shells, &
-         '   Base age: ',initial_age_s/day_seconds,' d   Final age: ',staged_final_day,' d'
+         '   Base age: ',initial_age_s/day_seconds,' d   Final age: ',final_s/day_seconds,' d'
     write(*,'(A,A)') ' Staged CSM mass scheme: ',trim(adjustl(staged_mass_scheme))
     if (wind_mass_scheme) then
        if (trim(adjustl(staged_mass_scheme)).eq.'constant_mass_loss') then
@@ -405,10 +405,10 @@ contains
          staged_observer_nmu,staged_equal_arrival.ne.0)
     call write_staged_manifest(parameter_path,trim(final_dir),n_shells,encounter_days,shell_inner_radii,shell_mass, &
          attached_shell_mass,shell_width,shell_velocity,used_shell_temperature,attachment_radius, &
-         shell_extension_zones,shell_blend_zones,initial_age_s,staged_final_day,nstages, &
+         shell_extension_zones,shell_blend_zones,initial_age_s,final_s/day_seconds,nstages, &
          stage_dirs(1:nstages),stage_offsets(1:nstages),staged_continuous_shell_evolution_fixed, &
          staged_equal_arrival,staged_observer_nmu,inherited_imax,inherited_ni_quad,inherited_csm_mdot)
-    call write_staged_metrics(trim(final_dir),n_shells,encounter_days,staged_final_day)
+    call write_staged_metrics(trim(final_dir),n_shells,encounter_days,final_s/day_seconds)
     call execute_command_line('rm -rf '//shell_quote(trim(scratch_dir)),wait=.true.)
 
     call print_startup_separator
@@ -778,7 +778,7 @@ contains
        if (ios.ne.0) exit
        p=index(line,'=')
        if (p.le.0) cycle
-       key=trim(adjustl(line(1:p-1)))
+       key=trim_parameter_text(line(1:p-1))
        value=trim(adjustl(line(p+1:)))
        select case(trim(key))
        case('elapsed_time_s'); read(value,*) state%elapsed_time_s
@@ -1291,6 +1291,7 @@ contains
     write(u,'(A)') '{'
     write(u,'(A,ES24.14E3,A)') '  "initial_age_s": ',initial_age_s,','
     write(u,'(A,ES24.14E3,A)') '  "final_day": ',final_day,','
+    write(u,'(A,ES24.14E3,A)') '  "duration_s": ',final_day*day_seconds-initial_age_s,','
     write(u,'(A,I0,A)') '  "n_shells": ',n_shells,','
     write(u,'(A,A,A)') '  "mass_scheme": "',trim(json_escape(manifest_mass_scheme)),'",'
     if (is_direct_mass_scheme(manifest_mass_scheme)) then
@@ -1476,7 +1477,7 @@ contains
        key=''; p=index(line,'=')
        if (p.gt.0) then
           if (first_nonblank_char(line).ne.'#' .and. first_nonblank_char(line).ne.'!') then
-             key=trim(adjustl(line(1:p-1)))
+             key=trim_parameter_text(line(1:p-1))
           endif
        endif
        j=find_override(keys,nkeys,trim(key))
@@ -1653,6 +1654,24 @@ contains
   end subroutine count_parameter_values
 
 
+  ! trim spaces and tabs without changing quoted values
+  function trim_parameter_text(raw) result(text)
+    character(len=*), intent(in) :: raw
+    character(len=len(raw)) :: text
+    integer :: first,last
+    first=1; last=len_trim(raw)
+    do while (first.le.last)
+       if (raw(first:first).ne.' ' .and. iachar(raw(first:first)).ne.9) exit
+       first=first+1
+    enddo
+    do while (last.ge.first)
+       if (raw(last:last).ne.' ' .and. iachar(raw(last:last)).ne.9) exit
+       last=last-1
+    enddo
+    text=raw(first:last)
+  end function trim_parameter_text
+
+
   ! match a full parameter name before extracting its value
   subroutine manager_get_raw(path,key,value,found)
     character(len=*), intent(in) :: path,key
@@ -1672,7 +1691,7 @@ contains
        if (len_trim(line).eq.len(line)) error stop 'Parameter line is too long'
        p=index(line,'=')
        if (p.le.0) cycle
-       lkey=trim(adjustl(line(1:p-1)))
+       lkey=trim_parameter_text(line(1:p-1))
        if (trim(lkey).ne.trim(key)) cycle
        quote=' '; c=len_trim(line)+1
        do i=p+1,len_trim(line)
@@ -1686,7 +1705,7 @@ contains
           endif
        enddo
        if (quote.ne.' ') error stop 'Unclosed quote in parameter file'
-       lkey=trim(adjustl(line(p+1:c-1)))
+       lkey=trim_parameter_text(line(p+1:c-1))
        if (len_trim(lkey).gt.len(value)) error stop 'Parameter value is too long'
        value=trim(lkey)
        call strip_quotes(value)

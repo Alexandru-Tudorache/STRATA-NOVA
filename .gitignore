@@ -106,3 +106,6 @@ parameters.finalbase
 !/Analysis/DATA/HESMA_DDT_LCS/ddt_2013_n100_lightcurve.dat
 !/Analysis/DATA/HESMA_DDT_LCS/ddt_2013_n100_lightcurves_early.dat
 !/Analysis/DATA/OBSERVATIONS/SN2017cbv_Wee2018_BVR_Table5.csv
+
+# staged manager default output
+/staged_out/

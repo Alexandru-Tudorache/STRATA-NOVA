@@ -6,7 +6,7 @@
 control | simulation_mode=single | csm=none | tend=8.64d5
 
 # Finite shell at a physical encounter radius
-uniform_shell | simulation_mode=staged_pipeline | csm=active | mass_scheme=constant_density | staged_n_shells=1 | staged_shell_inner_radii_cm=6.0d14 | staged_shell_widths_cm=7.0d14 | staged_shell_masses_msun=0.01d0 | staged_final_day=10.0d0
+uniform_shell | simulation_mode=staged_pipeline | csm=active | mass_scheme=constant_density | staged_n_shells=1 | staged_shell_inner_radii_cm=6.0d14 | staged_shell_widths_cm=7.0d14 | staged_shell_masses_msun=0.01d0 | tend=8.64d5
 
 # One non-constant wind encounter using the fixed Badenes history
-variable_wind | simulation_mode=staged_pipeline | csm=active | mass_scheme=non_constant_mass_loss | csm_wind_velocity_kms=2.0d2 | staged_n_shells=1 | staged_shell_inner_radii_cm=6.0d14 | staged_shell_widths_cm=7.0d14 | staged_final_day=10.0d0
+variable_wind | simulation_mode=staged_pipeline | csm=active | mass_scheme=non_constant_mass_loss | csm_wind_velocity_kms=2.0d2 | staged_n_shells=1 | staged_shell_inner_radii_cm=6.0d14 | staged_shell_widths_cm=7.0d14 | tend=8.64d5

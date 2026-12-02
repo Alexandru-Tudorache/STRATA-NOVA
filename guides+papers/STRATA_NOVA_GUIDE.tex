@@ -130,11 +130,11 @@ At radius $r$, the pre-explosion launch time is $t_{\rm launch}=t_{\rm SN}-(r-R_
 The numerical constructor integrates the enclosed shell mass across the physical radius cell. The \code{csm_mdot_msun_per_yr} input is not used for this scheme. At $v_{\rm w}=200$ km s$^{-1}$, a shell of width $10^{16}$ cm samples only about 16 yr of a wind history lasting hundreds of thousands of years. Its radial density can consequently look nearly steady even when the complete history is trapezoidal. A simple pre-explosion wind does not simulate the large shocked bubble and swept-up ambient gas of the full Badenes circumstellar calculations.
 
 \section{Staged encounters and campaign files}
-Set \code{simulation_mode=staged_pipeline} with \code{csm=active} to evolve the ejecta between successive attachments. The user supplies the inner physical radius \code{staged_shell_inner_radii_cm} for each shell, not a collision date. A hydro segment is evolved until its live exterior reaches the requested radius; the recovered age is saved in \code{manifest.json}. Every newly attached CSM shell begins at that live exterior, with outer boundary
+Set \code{simulation_mode=staged_pipeline} with \code{csm=active} to evolve the ejecta between successive attachments. The input \code{tend} sets the elapsed duration in seconds in both modes; 16 days is \code{1.3824d6}. Staged outputs use the absolute model age, so their endpoint is the initial age plus \code{tend}. The user supplies the inner physical radius \code{staged_shell_inner_radii_cm} for each shell, not a collision date. A hydro segment is evolved until its live exterior reaches the requested radius; the recovered age is saved in \code{manifest.json}. Every newly attached CSM shell begins at that live exterior, with outer boundary
 \begin{equation}
  R_{{\rm out},j}=R_{{\rm attach},j}+\Delta R_j .
 \end{equation}
-Here $\Delta R_j$ is \code{staged_shell_widths_cm}. Each next inner shell radius must exceed the preceding shell's outer edge. The top-level \code{csm_outer_radius_cm} is not used to set staged geometry. All active shell arrays must contain exactly \code{staged_n_shells} values.
+Here $\Delta R_j$ is \code{staged_shell_widths_cm}. Each next inner shell radius must exceed the preceding shell's outer edge. The top-level \code{csm_outer_radius_cm} is not used to set staged geometry. All active shell arrays must contain exactly \code{staged_n_shells} values. The first shell must start beyond the input ejecta surface; the initial free-expansion segment is always retained.
 
 For example, the following runner overrides select three physically separated uniform shells:
 \begin{lstlisting}
@@ -144,7 +144,7 @@ For example, the following runner overrides select three physically separated un
 --set staged_shell_inner_radii_cm=6d14,1.5d15,2.4d15 \
 --set staged_shell_widths_cm=7d14,7d14,7d14 \
 --set staged_shell_masses_msun=5d-6,5d-6,5d-6 \
---set staged_final_day=16 --set csm_temperature_k=-1
+--set tend=1.3824d6 --set csm_temperature_k=-1
 \end{lstlisting}
 These arguments follow \code{./run_campaign.sh --model n100 --name three_shells}. Wind schemes derive their added masses from the rate and radial extent. A non-positive staged temperature uses the incoming-luminosity estimate $T=\max[1000\,{\rm K},(L/4\pi\sigma R^2)^{1/4}]$. A positive value initialises every appended cell before the conservative contact heating. Single active-CSM runs require a positive temperature.
 
@@ -242,7 +242,7 @@ The supplied \code{example/parameters.guide} is the base for the new figures. Fo
   --set staged_shell_inner_radii_cm=6d14 \
   --set staged_shell_masses_msun=5d-6 \
   --set staged_shell_widths_cm=1.5d14 \
-  --set staged_final_day=16 \
+  --set tend=1.3824d6 \
   --set staged_observer_nmu=32 \
   --set staged_equal_arrival_time=1 \
   --set csm_wind_velocity_kms=200 \
@@ -259,7 +259,7 @@ Repeat for N1, N3, N5, N20, N40 and N200 with the same controls. The green contr
   --set staged_shell_inner_radii_cm=1.5d15 \
   --set staged_shell_masses_msun=5d-6 \
   --set staged_shell_widths_cm=5d14 \
-  --set staged_final_day=16 \
+  --set tend=1.3824d6 \
   --set staged_equal_arrival_time=1 \
   --set staged_observer_nmu=32 \
   --set csm_temperature_k=-1 --set imax=256
