@@ -55,7 +55,9 @@ program csm_controls_check
         call build_single_attached(base,composition,mix,refined,dr)
         call check_profile(refined)
         call require(refined%radius(5).lt.plain%radius(5),'positive contact refinement moves grid')
-        call require(all(refined%radius(5+i:).eq.plain%radius(5+i:)),'exterior grid retained')
+        ! allow rounding differences between optimized evaluations of the same grid
+        call require(all(abs(refined%radius(5+i:)-plain%radius(5+i:)).le. &
+             8d0*epsilon(1d0)*plain%radius(5+i:)),'exterior grid retained')
         call require(abs(dr%csm_mass_msun/dp%csm_mass_msun-1d0).lt.1d-9,'refinement retains total mass')
         call require(dr%contact_refinement_zones.eq.i,'effective refinement recorded')
         call require(dr%density_transition_zones.eq.0.and.dr%velocity_transition_zones.eq.0, &
