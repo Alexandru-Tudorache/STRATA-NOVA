@@ -32,7 +32,7 @@ This runs N20 without CSM for one day. Results are saved in
 ```sh
 make portable   # build without CPU-specific flags
 make debug      # build with runtime checks
-make check      # check numerics and short single/staged runs (Python 3)
+make check      # check numerics, viscosity, opacity and CSM controls
 make clean      # remove build products
 ```
 

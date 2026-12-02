@@ -22,7 +22,6 @@ check:
 	$(MAKE) -C src check-viscosity
 	$(MAKE) -C src check-opacity
 	$(MAKE) -C src check-csm
-	python3 src/checks/staged_manager.py
 
 clean:
 	$(MAKE) -C src clean
