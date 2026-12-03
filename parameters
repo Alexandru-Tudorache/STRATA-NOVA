@@ -35,7 +35,7 @@ csm_outer_radius_cm    = 1.0d16
 csm_mass_msun          = 3.0d-4 
 csm_mdot_msun_per_yr   = 5.0d-4
 csm_wind_velocity_kms  = 1.0d2
-csm_temperature_k = 1.0d3
+csm_temperature_k      = 1.0d3
 csm_extension_zones    = 320
 csm_blend_zones        = 0 ! inner grid concentration; 0 keeps logarithmic spacing
 csm_composition_preset = "solar"
@@ -166,7 +166,6 @@ dtout_scalar        = 1.0d2
 ! EXTENDED RUN:
 
 ! tend                = 1.382d6
-tend = 2.592d6 ! 30 elapsed days in either mode
 
 dtout               = 1.0d2
 dtout_mid           = 1.0d3
